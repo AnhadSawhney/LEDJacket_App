@@ -87,7 +87,7 @@ Drawing the viewports inside the engine (rather than in Android UI code) means t
 
 Two workable options. Both run natively on Android and Windows.
 
-| | Option A: Rust + wgpu | Option B: C++ + OpenGL ES 3.1 (ANGLE on Windows) |
+| | Option A: Rust + wgpu (not chosen) | Option B: C++ + OpenGL ES 3.1 (ANGLE on Windows) (**chosen**) |
 | :--- | :--- | :--- |
 | GPU backend | Vulkan on Android, Direct3D 12 or Vulkan on Windows | GLES on Android, GLES translated to Direct3D 11 on Windows |
 | Shader ecosystem (ISF, Shadertoy are GLSL ES) | Needs a translation step: rewrite the ISF GLSL to modern GLSL, compile to SPIR-V with glslang, hand to wgpu | Runs almost as written |
@@ -96,7 +96,12 @@ Two workable options. Both run natively on Android and Windows.
 | Safety and build | Memory safe, one build system for both targets, strict compiler helps when agents write most of the code | Mature, but manual memory management and CMake plus Gradle plumbing |
 | ML and DSP libraries | Good bindings exist for ONNX Runtime; DSP crates are adequate | Everything has a C or C++ API |
 
-**Recommendation: Option A, Rust + wgpu**, with the shader translation step and the Android video path proven in the first experiments ([document 10](10_roadmap_and_risks.md)). The deciding points are one toolchain for both targets, and a compiler that catches whole classes of threading mistakes in a design with five or six cooperating threads. If the shader translation turns out to reject too many ISF shaders, fall back to Option B. The architecture in these documents does not depend on which is chosen. **Open: Anhad's preference.**
+**Decided (Anhad, 2026-12-19): Option B, C++ with OpenGL ES 3.1.** Reasons: Anhad reads C++ and not Rust, and the OpenGL ES path is the proven one. ISF and Shadertoy shaders run almost as written, and Android video goes straight from MediaCodec into a texture. On Windows the same OpenGL ES code runs through ANGLE, which translates it to Direct3D 11.
+
+What this choice asks for in return:
+- Threading discipline has to come from the design, not the compiler: the queue and snapshot rules in 1.5 are mandatory, and the core is built and tested with thread and address sanitizers on Windows.
+- One build system for the core (CMake), driven by Gradle on Android and directly on Windows.
+- All OpenGL calls stay on the render thread. Other threads hand it data, never GL objects.
 
 Ruled out:
 - A game engine (Unity, Godot, Bevy as a framework): too much runtime for a headless compositor with custom audio and USB output.
@@ -108,7 +113,8 @@ Ruled out:
 | Area | Choice | Why |
 | :--- | :--- | :--- |
 | Android UI | Kotlin, Jetpack Compose, a horizontal pager with a bottom navigation bar | Standard, matches the three-page layout |
-| Windows harness | A single window using an immediate-mode UI (egui or Dear ImGui) | Just enough to pick clips, see viewports, tune parameters |
+| Windows harness | A single window using Dear ImGui | Just enough to pick clips, see viewports, tune parameters |
+| Core build | C++20, CMake, a small set of vendored libraries (ANGLE on Windows, a JSON parser, an FFT library, ONNX Runtime) | One language Anhad can read |
 | ML inference | ONNX model files, ONNX Runtime with the best execution provider available per device; LiteRT as the alternative if NPU support is better on the chosen phone | One model format for phone and laptop |
 | Shader format | ISF 2.0 plus reserved music inputs | See [document 3](03_music_shader_format.md) |
 | Video clips | Transcoded at import to a small, decoder-friendly format | See [document 2](02_visualization_engine.md) |
