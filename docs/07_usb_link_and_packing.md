@@ -120,7 +120,7 @@ Both directions use the same envelope so one parser handles everything and resyn
 | Payload | n | |
 | Payload CRC-32 | 4 | |
 
-If the payload check fails on a video frame that is already being forwarded, the FPGA deliberately spoils each chain's train checksum so every node discards the frame and keeps showing the previous one.
+If the payload check fails on a video frame that is already being forwarded, the FPGA does not send the latch for it, so every node keeps showing the previous frame. (The firmware plan sends each node its own addressed packet and then one latch to all chains at once.)
 
 ### Host to FPGA messages
 
@@ -160,7 +160,7 @@ The margin between how fast the FPGA drains and how fast USB can refill is small
 
 - **The host sends each frame as one burst, as fast as USB allows,** from a dedicated high-priority thread. Frames are paced by a timer at the frame period. The host never trickles a frame.
 - **The FPGA decides when to start transmitting** (after a buffer threshold or after the whole frame). That choice trades latency against underrun risk and is the gateware's. The host does not need to know which is in use.
-- **The FPGA never repeats or stalls a train.** On underrun it abandons the frame (spoiled checksums, nodes keep the previous frame) and counts it.
+- **Slow USB stretches a frame instead of breaking it.** The firmware plan forwards one slot of every chain at a time as data arrives, and gaps between slots are harmless. The FPGA reports how long each frame took.
 - **The host watches the counters.** Rising underruns mean lower the frame rate or switch pixel format. The settings page shows them.
 - **Newest frame wins.** If a write is still in progress when the next frame is ready, the new frame replaces any frame waiting behind it.
 - **Watchdog.** If no valid frame arrives for the configured timeout, the FPGA fades the jacket to black (or to a built-in idle pattern). The app relies on this for clean behaviour when it is killed or the cable is pulled.
