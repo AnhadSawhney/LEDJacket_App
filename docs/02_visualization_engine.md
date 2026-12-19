@@ -123,7 +123,7 @@ At import (on the phone in the background, or with the desktop tool) each clip i
 | Keyed clips | Left as-is, with key colour and tolerance in the sidecar | Luma key and chroma key are shader effects |
 | Extras produced | Thumbnail, duration, average and peak brightness over time, dominant colours, detected loop length | Feeds the library UI, the autopilot, and the power model |
 
-At 640 x 360 a frame is about 350 kB of YUV, so even a plain CPU upload to the GPU is negligible. Zero-copy decoder-to-texture paths are an optimisation to add per platform later, not a requirement.
+On Android the decoder writes straight into an OpenGL external texture (the 2022 app already does this). On Windows, at 640 x 360 a frame is about 350 kB of YUV, so a plain CPU upload is negligible and a zero-copy path is an optional later optimisation.
 
 A GPU-compressed-frame format in the style of HAP (frames stored as compressed textures and uploaded directly) is the obvious later upgrade if many simultaneous clips are wanted. It is not needed for one base plus a few overlays.
 

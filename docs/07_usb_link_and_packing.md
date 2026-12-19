@@ -2,6 +2,8 @@
 
 How the LED colour buffer becomes bytes on USB, in an order the FPGA can forward to the RS-485 buses with almost no logic, and what else travels on the link.
 
+**The authoritative protocol specification now lives in the firmware repository (`LEDJacket_FW/docs/protocol/`). Where the two differ, the firmware repository wins.**
+
 **Status of this document:** the app side is a firm plan. The exact header layouts and opcodes are a *proposal* to be agreed with whoever writes the gateware. The gateware does not exist yet, so the simplest thing for the FPGA should win any disagreement.
 
 ## 7.1 The physical link

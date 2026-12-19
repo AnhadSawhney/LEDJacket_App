@@ -4,7 +4,7 @@
 
 | # | Decision | Recommendation | Affects |
 | :-: | :--- | :--- | :--- |
-| D1 | Core language and GPU API | Rust + wgpu, with C++ + OpenGL ES as the fallback if experiment E1 goes badly | Everything in `core/` |
+| D1 | Core language and GPU API | **Decided 2026-12-19: C++ + OpenGL ES 3.1, ANGLE on Windows** | Everything in `core/` |
 | D2 | Shader format | ISF plus reserved `mu_` music inputs | Content, shader host |
 | D3 | Packing order on USB | Ragged byte interleave across chains, pixel bytes only, FPGA adds chain headers | Gateware and packer |
 | D4 | Should the laptop be able to drive the jacket, or only preview? | Put packer and protocol in the shared core now; write the Windows USB transport when it is first useful for bring-up | Scope |
@@ -34,7 +34,7 @@ Short, throwaway experiments that remove the biggest unknowns before any archite
 
 | # | Experiment | Pass mark | If it fails |
 | :-: | :--- | :--- | :--- |
-| E1 | Take 50 shaders from the public ISF library and 20 from Shadertoy through the proposed translation path and run them on the phone and on Windows | 80 % compile and look right without hand edits | Switch D1 to OpenGL ES |
+| E1 | Run 50 shaders from the public ISF library and 20 from Shadertoy on the phone (OpenGL ES) and on Windows (ANGLE) | 90 % compile and look the same on both without hand edits | Catalogue what fails and add rewrites to the shader host |
 | E2 | Decode three 640 x 360 clips at once on the phone and composite them at 60 frames per second | Under 4 ms of frame time, no dropped frames over 10 minutes | Add a zero-copy decode path, or the compressed-texture clip format |
 | E3 | Android bulk writes to an FT2232H in synchronous FIFO mode into a trivial FPGA sink that counts bytes and gaps | 25 MB/s sustained, longest stall under 4 ms | Native transfer code; then RGB565; then lower frame rate |
 | E4 | Run a causal beat and downbeat tracker on the phone for an hour | Under 15 % of one core, no thermal throttling, downbeats mostly right on the reference playlist | Fall back to the DSP tracker with the phase-locked loop |
@@ -50,7 +50,7 @@ Each milestone ends with something that can be watched.
 
 | # | Milestone | Contents | Visible result |
 | :-: | :--- | :--- | :--- |
-| M0 | Experiments | E1 to E6 | Decisions D1 and Q2 settled |
+| M0 | Experiments | E1 to E6 | Q2 settled, shader compatibility known |
 | M1 | Engine skeleton on Windows | Core project, canvas compositor, ISF host, one video layer, synthetic jacket configuration, projection, LED space, jacket preview viewport | A video loop and a shader mapped onto a virtual jacket on the laptop |
 | M2 | Music basics | Capture on Windows, L1 features, beat tracking with the phase-locked loop, `MusicState`, `mu_` bindings, record and replay, dashboard widgets | Shaders locked to the beat of whatever the laptop is playing |
 | M3 | Android shell | The three pages, foreground service, capture, decode, engine surfaces | The same thing running on the phone |
@@ -71,7 +71,7 @@ M1 to M3 need no hardware at all. M4's simulator half does not either, and it pr
 | Power limits make most ordinary video look dim | High | High | Power shaping in the engine, content tagging, autopilot preference for dark-field content, per-chain budgets. Check with E7 early |
 | Android USB throughput or jitter is not enough for 58 frames per second at full build | Medium | High | E3 first; native transfers; RGB565; whole-frame buffering in the FPGA |
 | Playback capture blocked by the music apps in use | Medium | Medium | Microphone path is first-class; in-app player for local files |
-| ISF shaders do not translate cleanly on the chosen GPU path | Medium | Medium | E1 decides D1 before any engine code depends on it |
+| Shaders behave differently between phone GPU drivers and ANGLE | Low | Medium | E1; golden-frame comparison between the two platforms |
 | Phone overheats in a pocket inside the jacket | Medium | High | Tier manager driven by thermal status; small render targets; no work for invisible viewports |
 | Beat tracking fails on some genres | Medium | Medium | Confidence-aware shaders, tap-tempo and half/double controls, phase-locked loop holds through gaps |
 | Wrong predictions look like glitches | Medium | Medium | Every anticipatory look is designed to resolve if the event does not arrive |
