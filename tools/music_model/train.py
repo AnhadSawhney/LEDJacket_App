@@ -57,7 +57,10 @@ def batch(tracks, bs, T, rng):
                                    "m_beats", "m_stems", "m_future", "m_notes", "section", "drop_on", "ttd",
                                    "m_sections", "hype", "m_hype", "key")}
     for _ in range(bs):
-        t = rng.choice(tracks)
+        # Structure-only tracks (Yadati) make up at most ~30 % of a batch.
+        yd = [u for u in tracks if u.id.startswith("yd_")]
+        full = [u for u in tracks if not u.id.startswith("yd_")]
+        t = rng.choice(yd if yd and (not full or rng.random() < 0.3) else full)
         a = rng.randint(0, max(0, t.n - T))
         sl = slice(a, a + T)
         pad = T - (min(t.n, a + T) - a)

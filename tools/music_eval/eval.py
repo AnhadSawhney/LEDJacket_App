@@ -100,11 +100,12 @@ def items():
                 d = json.loads(line)
             except Exception:
                 continue
-            if d.get("path") and os.path.exists(d["path"]):
+            test = int(hashlib.md5(("yd_" + str(d["id"])).encode()).hexdigest(), 16) % 3 == 0
+            if test and d.get("path") and os.path.exists(d["path"]):
                 ev = d.get("events", [])
                 out.append(dict(id="yd_" + re.sub(r"[^A-Za-z0-9]+", "_", str(d["id"]))[:60], set="yadati", audio=d["path"],
                                 drops=sorted(e["t"] for e in ev if e.get("type") == "drop"),
-                                builds=sorted(e["t"] for e in ev if e.get("type") in ("build", "build_start"))))
+                                builds=sorted(e["t"] for e in ev if e.get("type") in ("build", "buildup_start"))))
     for f in sorted(glob.glob(os.path.join(DATA, "extra", "*"))):
         if f.lower().endswith((".wav", ".mp3", ".flac")):
             name = os.path.splitext(os.path.basename(f))[0]
@@ -219,7 +220,7 @@ def prepare(only=None):
     for it in items():
         if only and only not in it["set"]:
             continue
-        decode(it["audio"], wav_path(it))
+        decode(it["audio"], wav_path(it), ch=1 if it["set"] == "yadati" else 2)
         rp = ref_path(it)
         if os.path.exists(rp) and it["set"] != "library-val":
             continue
