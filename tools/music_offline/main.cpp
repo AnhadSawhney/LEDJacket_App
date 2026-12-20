@@ -1,0 +1,157 @@
+// music_offline: run the analyzer over a WAV file as fast as possible.
+//
+//   music_offline <file.wav> [--csv out.csv] [--beats beats.txt]
+//   music_offline --selftest
+//
+// Prints a summary every 10 s of audio (tempo, confidence, key, onset counts) and the
+// speed relative to real time. --csv writes one row per hop for plotting. --beats writes
+// one beat time per line (seconds), usable as a click track or for scoring.
+
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <string>
+#include <vector>
+
+#include "ledjacket/music/analyzer.h"
+#include "ledjacket/music/wav_reader.h"
+
+using namespace lj::music;
+
+static const char* kKeyNames[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
+
+static int run(const WavData& wav, const char* csv_path, const char* beats_path, bool quiet) {
+    AnalyzerConfig cfg;
+    cfg.sample_rate = wav.sample_rate;
+    Analyzer analyzer(cfg);
+
+    FILE* csv = csv_path ? std::fopen(csv_path, "w") : nullptr;
+    FILE* beats = beats_path ? std::fopen(beats_path, "w") : nullptr;
+    if (csv) {
+        std::fprintf(csv,
+                     "time,lufs,loud_norm,sub,bass,lowmid,mid,highmid,presence,air,centroid,flatness,width,"
+                     "onset,onset_fired,kick,kick_fired,snare,snare_fired,hat,hat_fired,"
+                     "bpm,tempo_conf,beat_conf,beat_phase,beat_fired,downbeat_fired,beat_in_bar,"
+                     "energy,tension,release,release_fired,novelty,riser,crescendo,bass_drop,density\n");
+    }
+
+    double next_report = 10.0;
+    uint64_t kicks = 0, snares = 0, hats = 0, onsets = 0, beat_count = 0;
+    auto on_hop = [&](const MusicState& s) {
+        if (csv) {
+            std::fprintf(csv,
+                         "%.3f,%.2f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.1f,%.3f,%.3f,"
+                         "%.4f,%d,%.4f,%d,%.4f,%d,%.4f,%d,"
+                         "%.2f,%.3f,%.3f,%.3f,%d,%d,%d,"
+                         "%.3f,%.3f,%.3f,%d,%.3f,%.3f,%.3f,%.3f,%.3f\n",
+                         s.time, s.loudness_lufs, s.loudness_norm, s.band[0], s.band[1], s.band[2], s.band[3],
+                         s.band[4], s.band[5], s.band[6], s.centroid_hz, s.flatness, s.stereo_width,
+                         s.onset.strength, s.onset.fired, s.kick.strength, s.kick.fired, s.snare.strength,
+                         s.snare.fired, s.hat.strength, s.hat.fired, s.bpm, s.tempo_confidence, s.beat_confidence,
+                         s.beat_phase, s.beat_fired, s.downbeat_fired, s.beat_in_bar, s.energy, s.tension,
+                         s.release, s.release_fired, s.novelty, s.cue_riser, s.cue_crescendo, s.cue_bass_drop,
+                         s.cue_density);
+        }
+        if (beats && s.beat_fired) std::fprintf(beats, "%.3f %d\n", s.time, s.beat_in_bar);
+        if (s.release_fired && !quiet) std::printf("  %7.2f s  RELEASE (drop) size %.2f\n", s.time, s.release);
+        kicks += s.kick.fired;
+        snares += s.snare.fired;
+        hats += s.hat.fired;
+        onsets += s.onset.fired;
+        beat_count += s.beat_fired;
+        if (s.time >= next_report && !quiet) {
+            next_report += 10.0;
+            std::printf("%7.1f s  %6.1f BPM (tempo %.2f, grid %.2f)  bar %4llu.%d  %-3s %s (%.2f)  %5.1f LUFS  "
+                        "energy %.2f tension %.2f  onsets/kick/snare/hat %llu/%llu/%llu/%llu\n",
+                        s.time, s.bpm, s.tempo_confidence, s.beat_confidence,
+                        static_cast<unsigned long long>(s.bar_count), s.beat_in_bar + 1,
+                        s.key_root >= 0 ? kKeyNames[s.key_root] : "?", s.key_minor ? "min" : "maj",
+                        s.key_confidence, s.loudness_lufs, s.energy, s.tension,
+                        static_cast<unsigned long long>(onsets), static_cast<unsigned long long>(kicks),
+                        static_cast<unsigned long long>(snares), static_cast<unsigned long long>(hats));
+        }
+    };
+
+    auto t0 = std::chrono::steady_clock::now();
+    const size_t block = 512;  // feed in small blocks, like a capture callback would
+    for (size_t f = 0; f < wav.frames(); f += block) {
+        size_t n = std::min(block, wav.frames() - f);
+        analyzer.process(wav.samples.data() + f * wav.channels, n, wav.channels, on_hop);
+    }
+    double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+    double audio_secs = double(wav.frames()) / wav.sample_rate;
+    const MusicState& s = analyzer.state();
+    std::printf("done: %.1f s of audio in %.2f s (%.0fx real time, %.2f%% of one core). final %.1f BPM, %llu beats\n",
+                audio_secs, secs, audio_secs / secs, 100.0 * secs / audio_secs, s.bpm,
+                static_cast<unsigned long long>(beat_count));
+    if (csv) std::fclose(csv);
+    if (beats) std::fclose(beats);
+    return 0;
+}
+
+// Synthetic check: a click track at a known tempo must come out at that tempo.
+static int selftest() {
+    int failures = 0;
+    for (double bpm : {90.0, 128.0, 150.0, 174.0}) {
+        WavData w;
+        w.sample_rate = 48000;
+        w.channels = 2;
+        const double secs = 30;
+        const size_t frames = static_cast<size_t>(secs * w.sample_rate);
+        w.samples.assign(frames * 2, 0.f);
+        const double period = 60.0 / bpm;
+        uint32_t noise = 12345;
+        for (double t = 0.5; t < secs; t += period) {
+            size_t start = static_cast<size_t>(t * w.sample_rate);
+            for (size_t i = 0; i < 2400 && start + i < frames; ++i) {
+                double env = std::exp(-double(i) / 300.0);
+                noise = noise * 1664525u + 1013904223u;
+                float n = ((noise >> 8) / 16777216.f - 0.5f) * 0.6f;
+                float kick = static_cast<float>(0.8 * std::sin(2 * 3.14159265 * 60.0 * i / 48000.0) * env);
+                float v = static_cast<float>((kick + n * env));
+                w.samples[(start + i) * 2] += v;
+                w.samples[(start + i) * 2 + 1] += v;
+            }
+        }
+        AnalyzerConfig cfg;
+        cfg.sample_rate = w.sample_rate;
+        Analyzer a(cfg);
+        a.process(w.samples.data(), w.frames(), 2, {});
+        double got = a.state().bpm;
+        // Accept the tempo or an octave of it; report which.
+        bool exact = std::abs(got / bpm - 1) < 0.02;
+        bool octave = std::abs(got / bpm - 2) < 0.04 || std::abs(got / bpm - 0.5) < 0.01;
+        std::printf("click track %.0f BPM -> %.2f BPM (tempo conf %.2f, grid conf %.2f) %s\n", bpm, got,
+                    a.state().tempo_confidence, a.state().beat_confidence,
+                    exact ? "OK" : (octave ? "OCTAVE" : "FAIL"));
+        if (!exact && !octave) ++failures;
+    }
+    return failures ? 1 : 0;
+}
+
+int main(int argc, char** argv) {
+    if (argc >= 2 && !std::strcmp(argv[1], "--selftest")) return selftest();
+    if (argc < 2) {
+        std::fprintf(stderr, "usage: music_offline <file.wav> [--csv out.csv] [--beats beats.txt] [--quiet]\n"
+                             "       music_offline --selftest\n");
+        return 2;
+    }
+    const char* csv = nullptr;
+    const char* beats = nullptr;
+    bool quiet = false;
+    for (int i = 2; i < argc; ++i) {
+        if (!std::strcmp(argv[i], "--csv") && i + 1 < argc) csv = argv[++i];
+        else if (!std::strcmp(argv[i], "--beats") && i + 1 < argc) beats = argv[++i];
+        else if (!std::strcmp(argv[i], "--quiet")) quiet = true;
+    }
+    WavData wav;
+    std::string err;
+    if (!read_wav(argv[1], wav, err)) {
+        std::fprintf(stderr, "error: %s\n", err.c_str());
+        return 1;
+    }
+    std::printf("%s: %d Hz, %d ch, %.1f s\n", argv[1], wav.sample_rate, wav.channels,
+                double(wav.frames()) / wav.sample_rate);
+    return run(wav, csv, beats, quiet);
+}
