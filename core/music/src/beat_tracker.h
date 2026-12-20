@@ -43,6 +43,8 @@ public:
     const BeatOutput& process(float odf, float downbeat_evidence, bool signal_present);
 
     void nudge_tempo(double factor);
+    // Detection latency of the onset envelope, compensated in the beat output.
+    void set_lead(double seconds) { lead_s_ = seconds; }
     const BeatOutput& output() const { return out_; }
 
 private:
@@ -52,6 +54,7 @@ private:
     void update_downbeat();
 
     double fr_ = 100.0;  // hops per second
+    double lead_s_ = 0.020;
     History<float> odf_{1};
     History<float> evidence_{1};
     uint64_t hop_ = 0;

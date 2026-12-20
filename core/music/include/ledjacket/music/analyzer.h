@@ -18,6 +18,20 @@ struct AnalyzerConfig {
     double sample_rate = 48000.0;
     // Hop length in samples. 0 picks about 10 ms for the sample rate.
     int hop_size = 0;
+
+    // How the learned model (if loaded) is used. With neural_drums the kick / snare / hat
+    // channels come from the model instead of band flux. The beat tracker's onset
+    // envelope becomes nn_beat_weight * beat probability + dsp_beat_weight * DSP envelope,
+    // and the downbeat evidence gets nn_downbeat_weight * downbeat probability added.
+    bool neural_drums = true;
+    bool neural_beats = true;        // beat grid from the bar-pointer HMM on model output
+    float bar_tempo_lambda = 100.f;  // HMM tempo-change stiffness
+    float nn_beat_weight = 1.0f;
+    float dsp_beat_weight = 0.3f;
+    float nn_downbeat_weight = 2.0f;
+    float nn_onset_threshold = 0.5f;  // probability that fires a drum hit
+    float beat_lead_s = 0.020f;       // beat output lead with the DSP onset envelope
+    float nn_beat_lead_s = 0.0f;      // ... and with a model loaded
 };
 
 class Analyzer {

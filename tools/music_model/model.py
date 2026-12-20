@@ -30,6 +30,13 @@ HEADS = [
     # Pitch classes: bass note and lead (melody) note, 12 classes + "none".
     ("bass_pc", 13, "class"),
     ("lead_pc", 13, "class"),
+    # Structure: section now (silence, intro, build, drop, break, outro), drop start
+    # event, and time until the next drop start (seconds / 32, 1 = none within 32 s).
+    ("section", 6, "class"),
+    ("drop", 1, "logit"),
+    ("time_to_drop", 1, "reg"),
+    # Listener excitement: where SoundCloud listeners comment (0..1.5).
+    ("hype", 1, "reg"),
 ]
 FUTURE_HORIZONS_S = [0.5, 1.0, 2.0, 4.0, 8.0]
 STEMS = ["drums", "bass", "vocals", "other"]

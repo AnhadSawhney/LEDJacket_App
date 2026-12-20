@@ -128,6 +128,15 @@ struct MusicState {
         std::array<std::array<float, 5>, 3> future{};
         int bass_pc = -1, lead_pc = -1;            // 0..11 (C..B) or -1 when none
         float bass_conf = 0.f, lead_conf = 0.f;
+        // Structure: section probabilities (silence, intro, build, drop, break, outro),
+        // the most likely section, drop-start probability this hop, and the predicted
+        // seconds until the next drop starts (32 = none expected soon).
+        std::array<float, 6> section_prob{};
+        int section = 0;
+        float drop = 0.f;
+        float time_to_drop = 32.f;
+        // Predicted listener excitement (learned from where SoundCloud listeners comment), 0..~1.5.
+        float hype = 0.f;
     } neural;
 };
 

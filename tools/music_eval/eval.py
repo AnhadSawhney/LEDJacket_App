@@ -20,6 +20,7 @@ import csv
 import glob
 import json
 import os
+import hashlib
 import subprocess
 import sys
 
@@ -47,7 +48,10 @@ def items():
                 base = os.path.join(d, os.path.basename(d))
                 if not os.path.exists(base + ".flac"):
                     continue
-                out.append(dict(id="ms_" + row["title"], set="mshoxxdb", audio=base + ".flac",
+                # Same split as tools/music_model/train.py: a third is never trained on.
+                held = int(hashlib.md5(("msx_" + row["title"]).encode()).hexdigest(), 16) % 3 == 0
+                out.append(dict(id="ms_" + row["title"], set="mshoxxdb-test" if held else "mshoxxdb-train",
+                                audio=base + ".flac",
                                 bpm=float(row["bpm_min"]) if row["bpm_min"] == row["bpm_max"] else None,
                                 midis=sorted(glob.glob(os.path.join(d, "*.mid"))),
                                 drums_stem=base + "_drums.flac" if os.path.exists(base + "_drums.flac") else None,
@@ -81,8 +85,18 @@ def ref_path(it):
     return os.path.join(CACHE, "ref", it["id"] + ".json")
 
 
+# LJ_TAG names an experiment (engine CSVs go to cache/engine_<tag>); LJ_ENGINE_ARGS adds
+# arguments to music_offline, e.g. "--model x.ljnet --set nn_beat_weight=2".
+TAG = os.environ.get("LJ_TAG", "")
+ENGINE_ARGS = os.environ.get("LJ_ENGINE_ARGS", "").split()
+
+
+def engine_dir():
+    return os.path.join(CACHE, "engine" + ("_" + TAG if TAG else ""))
+
+
 def engine_csv(it):
-    return os.path.join(CACHE, "engine", it["id"] + ".csv")
+    return os.path.join(engine_dir(), it["id"] + ".csv")
 
 
 # ----------------------------------------------------------------------------- prepare
@@ -187,7 +201,7 @@ def prepare(only=None):
 
 def make_ref(it):
         ref = {k: it.get(k) for k in ("bpm", "key")}
-        if it["set"] == "mshoxxdb":
+        if it["set"].startswith("mshoxxdb"):
             beats, downbeats, notes, hist = midi_reference(it["midis"])
             ref.update(beats=beats, downbeats=downbeats, pc_hist=hist, beats_source="midi",
                        melody=notes.get("mel1", []), bass=next((v for k, v in notes.items() if k.startswith("bass")), []))
@@ -206,13 +220,15 @@ def make_ref(it):
 # ----------------------------------------------------------------------------- run
 
 def run(only=None):
-    os.makedirs(os.path.join(CACHE, "engine"), exist_ok=True)
-    for it in items():
-        if only and only not in it["set"]:
-            continue
-        if not os.path.exists(wav_path(it)):
-            continue
-        subprocess.run([ENGINE, wav_path(it), "--csv", engine_csv(it), "--quiet"], check=True, stdout=subprocess.DEVNULL)
+    os.makedirs(engine_dir(), exist_ok=True)
+    from concurrent.futures import ThreadPoolExecutor
+    todo = [it for it in items() if (not only or only in it["set"]) and os.path.exists(wav_path(it))]
+
+    def one(it):
+        subprocess.run([ENGINE, wav_path(it), "--csv", engine_csv(it), "--quiet"] + ENGINE_ARGS, check=True,
+                       stdout=subprocess.DEVNULL)
+    with ThreadPoolExecutor(6) as ex:
+        list(ex.map(one, todo))
 
 
 # ----------------------------------------------------------------------------- score

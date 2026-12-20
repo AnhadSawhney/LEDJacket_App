@@ -21,8 +21,30 @@ using namespace lj::music;
 
 static const char* kKeyNames[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
 
+static AnalyzerConfig g_cfg;
+
+// --set name=value for tuning experiments.
+static bool set_option(const char* kv) {
+    std::string s(kv);
+    auto eq = s.find('=');
+    if (eq == std::string::npos) return false;
+    std::string k = s.substr(0, eq);
+    float v = std::stof(s.substr(eq + 1));
+    if (k == "neural_drums") g_cfg.neural_drums = v != 0;
+    else if (k == "nn_beat_weight") g_cfg.nn_beat_weight = v;
+    else if (k == "dsp_beat_weight") g_cfg.dsp_beat_weight = v;
+    else if (k == "nn_downbeat_weight") g_cfg.nn_downbeat_weight = v;
+    else if (k == "nn_onset_threshold") g_cfg.nn_onset_threshold = v;
+    else if (k == "beat_lead_s") g_cfg.beat_lead_s = v;
+    else if (k == "neural_beats") g_cfg.neural_beats = v != 0;
+    else if (k == "bar_tempo_lambda") g_cfg.bar_tempo_lambda = v;
+    else if (k == "nn_beat_lead_s") g_cfg.nn_beat_lead_s = v;
+    else return false;
+    return true;
+}
+
 static int run(const WavData& wav, const char* csv_path, const char* beats_path, bool quiet, const char* model) {
-    AnalyzerConfig cfg;
+    AnalyzerConfig cfg = g_cfg;
     cfg.sample_rate = wav.sample_rate;
     Analyzer analyzer(cfg);
     if (model) {
@@ -42,7 +64,7 @@ static int run(const WavData& wav, const char* csv_path, const char* beats_path,
                      "bpm,tempo_conf,beat_conf,beat_phase,beat_fired,downbeat_fired,beat_in_bar,"
                      "energy,tension,release,release_fired,novelty,riser,crescendo,bass_drop,density,key_root,key_minor%s\n",
                      model ? ",nn_kick,nn_snare,nn_hat,nn_beat,nn_downbeat,nn_drums,nn_bass,nn_vocals,nn_other,"
-                             "nn_fut_drums4,nn_fut_bass4,nn_fut_mix4,nn_bass_pc,nn_lead_pc"
+                             "nn_fut_drums4,nn_fut_bass4,nn_fut_mix4,nn_bass_pc,nn_lead_pc,nn_section,nn_drop,nn_ttd,nn_hype"
                            : "");
     }
 
@@ -64,9 +86,10 @@ static int run(const WavData& wav, const char* csv_path, const char* beats_path,
                          s.cue_density, s.key_root, s.key_minor ? 1 : 0);
             if (model) {
                 const auto& n = s.neural;
-                std::fprintf(csv, ",%.4f,%.4f,%.4f,%.4f,%.4f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%d,%d", n.kick, n.snare,
+                std::fprintf(csv, ",%.4f,%.4f,%.4f,%.4f,%.4f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%d,%d,%d,%.4f,%.2f,%.3f", n.kick, n.snare,
                              n.hat, n.beat, n.downbeat, n.stem[0], n.stem[1], n.stem[2], n.stem[3], n.future[0][3],
-                             n.future[1][3], n.future[2][3], n.bass_pc, n.lead_pc);
+                             n.future[1][3], n.future[2][3], n.bass_pc, n.lead_pc, n.section, n.drop,
+                             n.time_to_drop, n.hype);
             }
             std::fputc('\n', csv);
         }
@@ -163,6 +186,12 @@ int main(int argc, char** argv) {
         else if (!std::strcmp(argv[i], "--beats") && i + 1 < argc) beats = argv[++i];
         else if (!std::strcmp(argv[i], "--quiet")) quiet = true;
         else if (!std::strcmp(argv[i], "--model") && i + 1 < argc) model = argv[++i];
+        else if (!std::strcmp(argv[i], "--set") && i + 1 < argc) {
+            if (!set_option(argv[++i])) {
+                std::fprintf(stderr, "unknown option %s\n", argv[i]);
+                return 2;
+            }
+        }
     }
     WavData wav;
     std::string err;

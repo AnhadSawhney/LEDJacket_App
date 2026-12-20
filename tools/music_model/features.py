@@ -102,6 +102,15 @@ def features(mono, sr=SR):
 def load_mono48(path):
     """Decode any audio file to 48 kHz mono float32 with ffmpeg."""
     import subprocess
-    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", path, "-ac", "1", "-ar", str(SR), "-f", "f32le", "-"],
-                         check=True, capture_output=True).stdout
+    import time
+    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)  # console-less parents on Windows
+    for attempt in range(4):
+        r = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-i", path, "-ac", "1", "-ar", str(SR), "-f", "f32le",
+                            "-"], capture_output=True, stdin=subprocess.DEVNULL, creationflags=flags)
+        if r.returncode == 0:
+            break
+        time.sleep(2 + 3 * attempt)
+    else:
+        raise RuntimeError(f"ffmpeg failed ({r.returncode}) on {path}: {r.stderr[-300:]!r}")
+    raw = r.stdout
     return np.frombuffer(raw, np.float32).copy()

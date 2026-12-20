@@ -22,7 +22,10 @@ DATA = os.environ.get("LJ_MUSIC_DATA", os.path.abspath(os.path.join(REPO, "..", 
 
 
 def is_val(tid):
-    return int(hashlib.md5(tid.encode()).hexdigest(), 16) % 10 == 0
+    h = int(hashlib.md5(tid.encode()).hexdigest(), 16)
+    if tid.startswith("msx_"):  # real-stem ground truth: hold out a third for testing
+        return h % 3 == 0
+    return h % 10 == 0
 
 
 class Track:
@@ -37,12 +40,21 @@ class Track:
         self.bass_pc = d["bass_pc"].astype(np.int64)
         self.lead_pc = d["lead_pc"].astype(np.int64)
         self.have = json.loads(str(d["have"]))
+        n = len(d["x"])
+        self.section = d["section"].astype(np.int64) if "section" in d else np.zeros(n, np.int64)
+        dr = d["drop_on"].astype(np.float32) if "drop_on" in d else np.zeros(n, np.float32)
+        # Widen drop targets to +-80 ms: the drop is a bar-level event.
+        k = np.ones(17, np.float32)
+        self.drop_on = (np.convolve(dr, k, mode="same") > 0).astype(np.float32)
+        self.hype = d["hype"].astype(np.float32) if "hype" in d else np.zeros(n, np.float32)
+        self.ttd = (d["ttd"].astype(np.float32) / 32.0) if "ttd" in d else np.ones(n, np.float32)
         self.n = len(self.x)
 
 
 def batch(tracks, bs, T, rng):
     xs, tg = [], {k: [] for k in ("onsets", "stem_now", "future", "future_ok", "bass_pc", "lead_pc", "m_drums",
-                                   "m_beats", "m_stems", "m_future", "m_notes")}
+                                   "m_beats", "m_stems", "m_future", "m_notes", "section", "drop_on", "ttd",
+                                   "m_sections", "hype", "m_hype")}
     for _ in range(bs):
         t = rng.choice(tracks)
         a = rng.randint(0, max(0, t.n - T))
@@ -61,18 +73,23 @@ def batch(tracks, bs, T, rng):
         tg["future_ok"].append(P(t.future_ok))
         tg["bass_pc"].append(P(t.bass_pc) if not pad else np.concatenate([t.bass_pc[sl], np.full(pad, -100)]))
         tg["lead_pc"].append(P(t.lead_pc) if not pad else np.concatenate([t.lead_pc[sl], np.full(pad, -100)]))
+        tg["section"].append(P(t.section) if not pad else np.concatenate([t.section[sl], np.full(pad, -100)]))
+        tg["drop_on"].append(P(t.drop_on))
+        tg["ttd"].append(P(t.ttd))
+        tg["hype"].append(P(t.hype))
         valid = np.ones(T, np.float32)
         if pad:
             valid[-pad:] = 0
         for k, key in (("m_drums", "drums"), ("m_beats", "beats"), ("m_stems", "stems"), ("m_future", "future"),
-                       ("m_notes", "notes")):
+                       ("m_notes", "notes"), ("m_sections", "sections"),
+                       ("m_hype", "hype")):
             tg[k].append(valid * (1.0 if t.have.get(key) else 0.0))
     out = {k: torch.from_numpy(np.stack(v)) for k, v in tg.items()}
     return torch.from_numpy(np.stack(xs)), out
 
 
 POS_WEIGHT = torch.tensor([6.0, 8.0, 4.0, 8.0, 20.0])
-LOSS_W = {"onsets": 1.0, "stem_now": 0.5, "future": 0.5, "pc": 0.3}
+LOSS_W = {"onsets": 1.0, "stem_now": 0.5, "future": 0.5, "pc": 0.3, "section": 0.3, "drop": 0.5, "ttd": 1.0, "hype": 1.0}
 
 
 def losses(y, tg, dev):
@@ -95,8 +112,20 @@ def losses(y, tg, dev):
             Fn.cross_entropy(y[..., hs["lead_pc"][0]].reshape(-1, 13), lp.reshape(-1), ignore_index=-100))
     if torch.isnan(l_pc):
         l_pc = torch.zeros((), device=dev)
-    total = LOSS_W["onsets"] * l_on + LOSS_W["stem_now"] * l_stem + LOSS_W["future"] * l_fut + LOSS_W["pc"] * l_pc
-    return total, dict(onsets=l_on.item(), stem=l_stem.item(), future=l_fut.item(), pc=l_pc.item())
+    ms = tg["m_sections"].to(dev)
+    sp = tg["section"].to(dev).clone()
+    sp[ms == 0] = -100
+    l_sec = Fn.cross_entropy(y[..., hs["section"][0]].reshape(-1, 6), sp.reshape(-1), ignore_index=-100)
+    if torch.isnan(l_sec):
+        l_sec = torch.zeros((), device=dev)
+    l_drop = (Fn.binary_cross_entropy_with_logits(y[..., hs["drop"][0]][..., 0], tg["drop_on"].to(dev),
+                                                  pos_weight=torch.tensor(30.0, device=dev), reduction="none") * ms).sum() / ms.sum().clamp(min=1)
+    l_ttd = (Fn.smooth_l1_loss(y[..., hs["time_to_drop"][0]][..., 0], tg["ttd"].to(dev), reduction="none", beta=0.1) * ms).sum() / ms.sum().clamp(min=1)
+    mh = tg["m_hype"].to(dev)
+    l_hype = (Fn.smooth_l1_loss(y[..., hs["hype"][0]][..., 0], tg["hype"].to(dev), reduction="none", beta=0.1) * mh).sum() / mh.sum().clamp(min=1)
+    total = LOSS_W["hype"] * l_hype + LOSS_W["section"] * l_sec + LOSS_W["drop"] * l_drop + LOSS_W["ttd"] * l_ttd + LOSS_W["onsets"] * l_on + LOSS_W["stem_now"] * l_stem + LOSS_W["future"] * l_fut + LOSS_W["pc"] * l_pc
+    return total, dict(onsets=l_on.item(), stem=l_stem.item(), future=l_fut.item(), pc=l_pc.item(), sec=l_sec.item(),
+                       drop=l_drop.item(), ttd=l_ttd.item(), hype=l_hype.item())
 
 
 @torch.no_grad()
@@ -108,6 +137,7 @@ def evaluate(net, tracks, dev):
     hs = head_slices()
     res = {k: [] for k in ("kick", "snare", "hat", "beat", "downbeat")}
     mae_stem, mae_fut, acc_b, acc_l = [], [], [], []
+    sec_acc, drop_f, ttd_mae, hype_r = [], [], [], []
     for t in tracks:
         y, _ = net(torch.from_numpy(t.x)[None].to(dev))
         y = y[0].cpu().numpy()
@@ -126,6 +156,18 @@ def evaluate(net, tracks, dev):
         if t.have.get("future"):
             ok = np.repeat(t.future_ok, 3, axis=1)
             mae_fut.append((np.abs(y[:, hs["future"][0]] - t.future) * ok).sum() / ok.sum() * 10)
+        if t.have.get("sections"):
+            sec_acc.append((y[:, hs["section"][0]].argmax(1) == t.section).mean())
+            ref = np.flatnonzero(np.diff(np.concatenate([[0], t.drop_on])) > 0) + 8
+            pd = 1 / (1 + np.exp(-y[:, hs["drop"][0]][:, 0]))
+            est = pick_peaks(pd, 0.5, 400)
+            if len(ref):
+                drop_f.append(mir_eval.onset.f_measure(ref / 100.0, est / 100.0, window=0.5)[0])
+            near = t.ttd < 1.0
+            if near.any():
+                ttd_mae.append(np.abs(y[near, hs["time_to_drop"][0]][:, 0] - t.ttd[near]).mean() * 32)
+        if t.have.get("hype"):
+            hype_r.append(np.corrcoef(y[:, hs["hype"][0]][:, 0], t.hype)[0, 1])
         if t.have.get("notes"):
             acc_b.append((y[:, hs["bass_pc"][0]].argmax(1) == t.bass_pc).mean())
             acc_l.append((y[:, hs["lead_pc"][0]].argmax(1) == t.lead_pc).mean())
@@ -134,7 +176,11 @@ def evaluate(net, tracks, dev):
     out.update(stem_mae_db=float(np.mean(mae_stem)) if mae_stem else None,
                future_mae_db=float(np.mean(mae_fut)) if mae_fut else None,
                bass_pc_acc=float(np.mean(acc_b)) if acc_b else None,
-               lead_pc_acc=float(np.mean(acc_l)) if acc_l else None)
+               lead_pc_acc=float(np.mean(acc_l)) if acc_l else None,
+               section_acc=float(np.mean(sec_acc)) if sec_acc else None,
+               drop_f=float(np.mean(drop_f)) if drop_f else None,
+               ttd_mae_s=float(np.mean(ttd_mae)) if ttd_mae else None,
+               hype_corr=float(np.mean(hype_r)) if hype_r else None)
     return out
 
 

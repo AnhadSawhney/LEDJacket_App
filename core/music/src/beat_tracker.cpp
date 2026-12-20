@@ -13,7 +13,6 @@ constexpr double kPriorOctaves = 0.55;  // standard deviation of the log2-tempo 
 constexpr double kTempoWindowS = 6.0;
 constexpr double kPhaseWindowS = 4.0;
 constexpr double kPhaseJumpS = 1.5;   // a phase jump must persist this long
-constexpr double kBeatLeadS = 0.020;  // onset detection latency compensated in the beat output
 
 double wrap_half(double x) {
     x -= std::floor(x + 0.5);
@@ -257,7 +256,7 @@ void BeatTracker::track_phase() {
 
     // The onset envelope lags the sound by the detection latency. Report the phase
     // shifted forward by that much, so beats fire when the beat is actually heard.
-    double shown = phase_ + kBeatLeadS * fr_ / P;
+    double shown = phase_ + lead_s_ * fr_ / P;
     shown -= std::floor(shown);
     bool wrapped = shown < shown_phase_ - 0.5;
     shown_phase_ = shown;

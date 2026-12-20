@@ -14,6 +14,7 @@
 #include <complex>
 #include <vector>
 
+#include "bar_tracker.h"
 #include "beat_tracker.h"
 #include "dsp_util.h"
 #include "fft.h"
@@ -110,6 +111,7 @@ float band_flux(const std::vector<float>& cur, const std::vector<float>& ref, in
 struct Analyzer::Impl {
     AnalyzerConfig cfg;
     detail::MusicNet net;
+    detail::BarTracker bar;
     double sr = 48000;
     int hop = 480;
     float dt = 0.01f;
@@ -233,11 +235,15 @@ struct Analyzer::Impl {
         norm_centroid.init(5.f, 14.5f, dt, 30.f, 1.0f);  // log2 Hz
 
         beat.init(1.0 / dt);
+        beat.set_lead(cfg.beat_lead_s);
+        bar.init(1.0 / dt, 60.0, 200.0, cfg.bar_tempo_lambda);
+        bar.set_lead(cfg.nn_beat_lead_s);
     }
 
     void reset() {
         if (net.loaded()) net.reset();
         st.neural = MusicState::Neural{};
+        nn_trig = {};
         std::fill(ring.begin(), ring.end(), 0.f);
         write_pos = 0;
         hop_fill = 0;
@@ -270,6 +276,7 @@ struct Analyzer::Impl {
         bass_hist.clear();
         key_countdown = 0;
         beat.reset();
+        bar.reset();
         phrase_anchor_bar = 0;
         centroid_10hz.clear();
         loud_10hz.clear();
@@ -359,6 +366,34 @@ struct Analyzer::Impl {
         structure(present);
     }
 
+    // Rising-edge trigger on a model probability: fires on the hop it crosses the
+    // threshold, re-arms below 60 % of it, and holds off for min_gap seconds.
+    struct NeuralTrigger {
+        bool armed = true;
+        int since = 1 << 20;
+        float env = 0.f;
+    };
+    std::array<NeuralTrigger, 3> nn_trig{};
+    void neural_trigger(NeuralTrigger& t, OnsetChannel& ch, float p, float min_gap) {
+        const float thr = cfg.nn_onset_threshold;
+        ++t.since;
+        bool fire = t.armed && p >= thr && t.since * dt >= min_gap;
+        if (fire) {
+            t.armed = false;
+            t.since = 0;
+        } else if (p < 0.6f * thr) {
+            t.armed = true;
+        }
+        t.env *= std::exp(-static_cast<float>(dt) / 0.12f);
+        if (fire) t.env = 1.f;
+        ch.odf = p;
+        ch.strength = p;
+        ch.envelope = t.env;
+        if (ch.fired) --ch.count;  // replace the DSP decision
+        ch.fired = fire;
+        if (fire) ++ch.count;
+    }
+
     void neural() {
         const float* o = net.step(f_mid.power.data());
         auto sig = [](float x) { return 1.f / (1.f + std::exp(-x)); };
@@ -389,6 +424,16 @@ struct Analyzer::Impl {
         };
         pc(detail::MusicNet::kBassPc, n.bass_pc, n.bass_conf);
         pc(detail::MusicNet::kLeadPc, n.lead_pc, n.lead_conf);
+        {
+            const float* l = o + detail::MusicNet::kSection;
+            float mx = *std::max_element(l, l + 6), sum = 0;
+            for (int i = 0; i < 6; ++i) sum += n.section_prob[i] = std::exp(l[i] - mx);
+            for (int i = 0; i < 6; ++i) n.section_prob[i] /= sum;
+            n.section = static_cast<int>(std::max_element(l, l + 6) - l);
+        }
+        n.drop = sig(o[detail::MusicNet::kDrop]);
+        n.time_to_drop = std::clamp(o[detail::MusicNet::kTimeToDrop], 0.f, 1.f) * 32.f;
+        n.hype = std::max(0.f, o[detail::MusicNet::kHype]);
     }
 
     void spectral_features(bool present) {
@@ -489,6 +534,11 @@ struct Analyzer::Impl {
         run(pick_kick, st.kick, kick);
         run(pick_snare, st.snare, snare);
         run(pick_hat, st.hat, hat);
+        if (net.loaded() && cfg.neural_drums) {
+            neural_trigger(nn_trig[0], st.kick, st.neural.kick, 0.06f);
+            neural_trigger(nn_trig[1], st.snare, st.neural.snare, 0.06f);
+            neural_trigger(nn_trig[2], st.hat, st.neural.hat, 0.04f);
+        }
 
         uint8_t leaving = onset_hist.size() == onset_hist.capacity() ? onset_hist.at(onset_hist.capacity() - 1) : 0;
         onset_hist.push(st.onset.fired ? 1 : 0);
@@ -559,13 +609,17 @@ struct Analyzer::Impl {
 
     void rhythm(bool present) {
         float odf = beat_odf_full * st.onset.strength + beat_odf_kick * st.kick.strength;
+        if (st.neural.active) odf = cfg.nn_beat_weight * st.neural.beat + cfg.dsp_beat_weight * odf;
         float bass_change = 0, chroma_change = 0;
         if (bass_hist.size() > 20) {
             bass_change = dist(bass_hist.at(0), bass_hist.at(20));
             chroma_change = dist(chroma_hist.at(0), chroma_hist.at(20));
         }
         float evidence = 0.5f * st.kick.strength + bass_change + 0.5f * chroma_change;
-        const BeatOutput& b = beat.process(odf, present ? evidence : 0.f, present);
+        if (st.neural.active) evidence += cfg.nn_downbeat_weight * st.neural.downbeat;
+        const bool use_bar = st.neural.active && cfg.neural_beats;
+        const BeatOutput& b = use_bar ? bar.process(st.neural.beat, st.neural.downbeat, present)
+                                      : beat.process(odf, present ? evidence : 0.f, present);
 
         st.bpm = b.bpm;
         st.tempo_confidence = b.tempo_confidence;
@@ -665,12 +719,16 @@ void Analyzer::process(const float* interleaved, size_t frames, int channels, co
 }
 const MusicState& Analyzer::state() const { return impl_->st; }
 void Analyzer::reset() { impl_->reset(); }
-void Analyzer::nudge_tempo(double factor) { impl_->beat.nudge_tempo(factor); }
+void Analyzer::nudge_tempo(double factor) {
+    impl_->beat.nudge_tempo(factor);
+    impl_->bar.nudge_tempo(factor);
+}
 double Analyzer::sample_rate() const { return impl_->sr; }
 int Analyzer::hop_size() const { return impl_->hop; }
 bool Analyzer::load_model(const std::string& path, std::string& error) {
     if (!impl_->net.load(path, error)) return false;
     impl_->net.configure(impl_->sr, kFftMid, impl_->dt);
+    impl_->beat.set_lead(impl_->cfg.nn_beat_lead_s);
     return true;
 }
 

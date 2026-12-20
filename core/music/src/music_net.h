@@ -20,7 +20,11 @@ public:
         kFuture = 9,       // 15 values: drums, bass, mix x horizons 0.5, 1, 2, 4, 8 s
         kBassPc = 24,      // 13 logits
         kLeadPc = 37,      // 13 logits
-        kNumOut = 50
+        kSection = 50,     // 6 logits: silence, intro, build, drop, break, outro
+        kDrop = 56,        // drop-start logit
+        kTimeToDrop = 57,  // seconds to the next drop / 32
+        kHype = 58,        // listener excitement 0..1.5
+        kNumOut = 59
     };
 
     bool load(const std::string& path, std::string& error);

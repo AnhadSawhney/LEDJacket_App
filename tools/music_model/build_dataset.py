@@ -16,6 +16,7 @@ beats, drum hits, Basic Pitch notes) and the source audio from DATA/library/mani
 Usage: python build_dataset.py [--limit N]
 """
 import glob
+import re
 import json
 import os
 import sys
@@ -25,11 +26,14 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import features as F  # noqa: E402
 from model import FUTURE_HORIZONS_S  # noqa: E402
+import sections as S  # noqa: E402
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 DATA = os.environ.get("LJ_MUSIC_DATA", os.path.abspath(os.path.join(REPO, "..", "..", "LEDJacket_music_data")))
 OUT = os.path.join(DATA, "model_data")
 FPS = F.SR / F.HOP  # 100
+HYPE_DELAY_S = 1.5   # comment time - moment reacted to (checked with validate_sections.py)
+HYPE_SIGMA_S = 2.0
 
 
 def frame_energy_db(mono):
@@ -107,17 +111,17 @@ def sources():
                 pass
     for f in glob.glob(os.path.join(DATA, "extra", "*")):
         name = os.path.splitext(os.path.basename(f))[0]
-        src["x_" + "".join(c if c.isalnum() else "_" for c in name)[:40]] = f
+        src["x_" + re.sub(r"[^A-Za-z0-9]+", "_", name).strip("_")] = f
     return src
 
 
 def find_stem(tdir, name):
-    for ext in ("flac", "wav", "mp3", "ogg"):
-        p = os.path.join(tdir, f"{name}.{ext}")
-        if os.path.exists(p):
-            return p
-    c = glob.glob(os.path.join(tdir, "**", f"{name}.*"), recursive=True)
-    return c[0] if c else None
+    for sub in ("stems", ""):
+        for ext in ("flac", "wav", "mp3", "ogg"):
+            p = os.path.join(tdir, sub, f"{name}.{ext}")
+            if os.path.exists(p):
+                return p
+    return None
 
 
 def notes_of(tdir, stem):
@@ -127,8 +131,7 @@ def notes_of(tdir, stem):
     return d or []
 
 
-def build_one(tid, audio_path):
-    tdir = os.path.join(DATA, "teacher", tid)
+def build_one(tid, audio_path, tdir):
     mono = F.load_mono48(audio_path)
     x = F.features(mono)
     n = len(x)
@@ -141,9 +144,11 @@ def build_one(tid, audio_path):
             onsets[:, k] = event_frames(dr.get(name, []), n)
         have["drums"] = 1
     bt = load_json(os.path.join(tdir, "beats.json"))
-    if bt:
-        onsets[:, 3] = event_frames(bt.get("beats", []), n)
-        onsets[:, 4] = event_frames(bt.get("downbeats", []), n)
+    stc = load_json(os.path.join(tdir, "structure.json"))
+    beats, downs = S.grid(bt, stc)
+    if len(beats):
+        onsets[:, 3] = event_frames(beats, n)
+        onsets[:, 4] = event_frames(downs, n)
         have["beats"] = 1
 
     mix_db = frame_energy_db(mono)
@@ -189,33 +194,89 @@ def build_one(tid, audio_path):
     if nb or nv or no:
         have["notes"] = 1
 
+    # Sections, drop starts and time-to-drop (sections.py), when stems and a grid exist.
+    section = np.zeros(n, np.int8)
+    drop_on = np.zeros(n, np.uint8)
+    ttd = np.full(n, 32.0, np.float16)
+    if "drums" in stem_db and "bass" in stem_db and len(downs) >= 4:
+        bounds = [g["start"] for g in (stc or {}).get("segments", [])]
+        section, starts, _ = S.label(mix_db, stem_db["drums"], stem_db["bass"], downs, bounds, n)
+        drop_on = event_frames(starts, n)
+        ttd = S.time_to_next(n, starts).astype(np.float16)
+        have["sections"] = 1
+
+    # Hype: density of listeners' timed comments (SoundCloud pins each comment to the
+    # moment it was written), moved back by the reaction delay and smoothed.
+    hype = np.zeros(n, np.float16)
+    cp = os.path.join(DATA, "library", "comments", tid + ".json")
+    if os.path.exists(cp):
+        cs = [c["t"] for c in json.load(open(cp, encoding="utf-8")) if c.get("t") is not None and c.get("src") == "sc_timed"]
+        if len(cs) >= 30:
+            h = np.zeros(n, np.float64)
+            for t in cs:
+                i = int((t - HYPE_DELAY_S) * FPS)
+                if 0 <= i < n:
+                    h[i] += 1
+            k = np.exp(-0.5 * (np.arange(-600, 601) / (HYPE_SIGMA_S * FPS)) ** 2)
+            h = np.convolve(h, k, mode="same")
+            # The first seconds collect "first!" comments: ignore them.
+            h[: int(5 * FPS)] = np.minimum(h[: int(5 * FPS)], np.percentile(h, 50))
+            hype = np.clip(h / max(np.percentile(h, 97), 1e-6), 0, 1.5).astype(np.float16)
+            have["hype"] = 1
+
     os.makedirs(OUT, exist_ok=True)
     np.savez_compressed(os.path.join(OUT, tid + ".npz"), x=x.astype(np.float16), onsets=onsets, stem_now=stem_now,
                         future=future, future_ok=future_ok, bass_pc=bass_pc, lead_pc=lead_pc,
+                        section=section, drop_on=drop_on, ttd=ttd, hype=hype,
                         have=json.dumps(have))
     return have
 
 
-def main():
-    limit = int(sys.argv[sys.argv.index("--limit") + 1]) if "--limit" in sys.argv else 10 ** 9
+def _job(args):
+    tid, path, tdir = args
+    try:
+        return tid, build_one(tid, path, tdir), None
+    except Exception as e:
+        return tid, None, repr(e)
+
+
+def pending():
     src = sources()
-    done = 0
-    for tdir in sorted(glob.glob(os.path.join(DATA, "teacher", "*"))):
+    dirs = sorted(glob.glob(os.path.join(DATA, "teacher_gt", "*"))) + sorted(glob.glob(os.path.join(DATA, "teacher", "*")))
+    todo = []
+    for tdir in dirs:
         tid = os.path.basename(tdir)
-        if not os.path.isdir(tdir) or tid not in src:
+        if not os.path.isdir(tdir):
             continue
-        if os.path.exists(os.path.join(OUT, tid + ".npz")):
+        sp = os.path.join(tdir, "source.txt")
+        if os.path.exists(sp):
+            src[tid] = open(sp).read().strip()
+        if tid not in src or os.path.exists(os.path.join(OUT, tid + ".npz")):
             continue
-        if not os.path.exists(os.path.join(tdir, "beats.json")):
+        if not os.path.exists(os.path.join(tdir, "beats.json")) or not (
+                os.path.exists(os.path.join(tdir, "done")) or os.path.exists(os.path.join(tdir, "structure.json"))):
             continue  # teacher still working on it
-        try:
-            have = build_one(tid, src[tid])
-            print(tid, have, flush=True)
-        except Exception as e:
-            print("FAILED", tid, e, flush=True)
-        done += 1
-        if done >= limit:
-            break
+        todo.append((tid, src[tid], tdir))
+    return todo
+
+
+def main():
+    """python build_dataset.py [--watch] : with --watch keep picking up new teacher output."""
+    import time
+    from multiprocessing import Pool
+    watch = "--watch" in sys.argv
+    with Pool(6) as pool:
+        idle = 0
+        while True:
+            todo = pending()
+            for tid, have, err in pool.imap_unordered(_job, todo):
+                print(tid, have if have is not None else "FAILED " + str(err), flush=True)
+            if not watch:
+                break
+            idle = idle + 1 if not todo else 0
+            if idle > 40:
+                break
+            time.sleep(60)
 
 
 if __name__ == "__main__":
