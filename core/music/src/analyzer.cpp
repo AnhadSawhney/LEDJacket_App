@@ -244,6 +244,7 @@ struct Analyzer::Impl {
         if (net.loaded()) net.reset();
         st.neural = MusicState::Neural{};
         nn_trig = {};
+        key_acc = {};
         std::fill(ring.begin(), ring.end(), 0.f);
         write_pos = 0;
         hop_fill = 0;
@@ -374,6 +375,7 @@ struct Analyzer::Impl {
         float env = 0.f;
     };
     std::array<NeuralTrigger, 3> nn_trig{};
+    std::array<float, 24> key_acc{};
     void neural_trigger(NeuralTrigger& t, OnsetChannel& ch, float p, float min_gap) {
         const float thr = cfg.nn_onset_threshold;
         ++t.since;
@@ -434,6 +436,18 @@ struct Analyzer::Impl {
         n.drop = sig(o[detail::MusicNet::kDrop]);
         n.time_to_drop = std::clamp(o[detail::MusicNet::kTimeToDrop], 0.f, 1.f) * 32.f;
         n.hype = std::max(0.f, o[detail::MusicNet::kHype]);
+        {
+            const float* l = o + detail::MusicNet::kKey;
+            int best = static_cast<int>(std::max_element(l, l + 24) - l);
+            float sum = 0;
+            for (int i = 0; i < 24; ++i) sum += std::exp(l[i] - l[best]);
+            n.key_root = best / 2;
+            n.key_minor = best % 2 == 1;
+            n.key_conf = 1.f / sum;
+            // Song key: probabilities averaged over ~15 s.
+            const float a = smoothing_coef(dt, 15.f);
+            for (int i = 0; i < 24; ++i) key_acc[i] += a * (std::exp(l[i] - l[best]) / sum - key_acc[i]);
+        }
     }
 
     void spectral_features(bool present) {
@@ -596,6 +610,16 @@ struct Analyzer::Impl {
                 st.key_root = best_root;
                 st.key_minor = best_minor;
                 st.key_confidence = clamp01((best - second) * 6.f) * clamp01(best * 1.5f);
+            }
+        }
+        if (st.neural.active && cfg.neural_key) {
+            int b = static_cast<int>(std::max_element(key_acc.begin(), key_acc.end()) - key_acc.begin());
+            float tot = 0;
+            for (float v : key_acc) tot += v;
+            if (tot > 0.3f) {
+                st.key_root = b / 2;
+                st.key_minor = b % 2 == 1;
+                st.key_confidence = key_acc[b] / tot;
             }
         }
     }

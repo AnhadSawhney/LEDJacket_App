@@ -137,6 +137,9 @@ struct MusicState {
         float time_to_drop = 32.f;
         // Predicted listener excitement (learned from where SoundCloud listeners comment), 0..~1.5.
         float hype = 0.f;
+        int key_root = -1;        // 0..11
+        bool key_minor = false;
+        float key_conf = 0.f;     // softmax probability of that key
     } neural;
 };
 

@@ -37,6 +37,8 @@ HEADS = [
     ("time_to_drop", 1, "reg"),
     # Listener excitement: where SoundCloud listeners comment (0..1.5).
     ("hype", 1, "reg"),
+    # Key: tonic * 2 + minor (C major = 0, C minor = 1, ...).
+    ("key", 24, "class"),
 ]
 FUTURE_HORIZONS_S = [0.5, 1.0, 2.0, 4.0, 8.0]
 STEMS = ["drums", "bass", "vocals", "other"]

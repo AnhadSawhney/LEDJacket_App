@@ -24,7 +24,8 @@ public:
         kDrop = 56,        // drop-start logit
         kTimeToDrop = 57,  // seconds to the next drop / 32
         kHype = 58,        // listener excitement 0..1.5
-        kNumOut = 59
+        kKey = 59,         // 24 logits: tonic * 2 + minor
+        kNumOut = 83
     };
 
     bool load(const std::string& path, std::string& error);

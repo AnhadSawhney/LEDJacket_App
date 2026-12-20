@@ -37,6 +37,7 @@ static bool set_option(const char* kv) {
     else if (k == "nn_onset_threshold") g_cfg.nn_onset_threshold = v;
     else if (k == "beat_lead_s") g_cfg.beat_lead_s = v;
     else if (k == "neural_beats") g_cfg.neural_beats = v != 0;
+    else if (k == "neural_key") g_cfg.neural_key = v != 0;
     else if (k == "bar_tempo_lambda") g_cfg.bar_tempo_lambda = v;
     else if (k == "nn_beat_lead_s") g_cfg.nn_beat_lead_s = v;
     else return false;

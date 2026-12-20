@@ -205,6 +205,28 @@ def build_one(tid, audio_path, tdir):
         ttd = S.time_to_next(n, starts).astype(np.float16)
         have["sections"] = 1
 
+    # Key: tonic * 2 + minor, from the key CNN per 30 s window (global key elsewhere); -100 = unknown.
+    key = np.full(n, -100, np.int16)
+    kc = load_json(os.path.join(tdir, "key_cnn.json"))
+    names = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
+    flats = {"Db": "C#", "Eb": "D#", "Gb": "F#", "Ab": "G#", "Bb": "A#"}
+
+    def key_id(k):
+        try:
+            root, mode = k.split()
+            root = flats.get(root, root)
+            return names.index(root) * 2 + (1 if mode.lower().startswith("min") else 0)
+        except Exception:
+            return -100
+    if kc and kc.get("global"):
+        g = key_id(kc["global"]["key"])
+        if kc["global"].get("conf", 1) >= 0.3:
+            key[:] = g
+        for w in kc.get("windows", []):
+            if w.get("conf", 0) >= 0.5:
+                key[int(w["start"] * FPS):int(w["end"] * FPS)] = key_id(w["key"])
+        have["key"] = 1
+
     # Hype: density of listeners' timed comments (SoundCloud pins each comment to the
     # moment it was written), moved back by the reaction delay and smoothed.
     hype = np.zeros(n, np.float16)
@@ -229,7 +251,7 @@ def build_one(tid, audio_path, tdir):
     with open(tmp, "wb") as fh:
         np.savez_compressed(fh, x=x.astype(np.float16), onsets=onsets, stem_now=stem_now,
                         future=future, future_ok=future_ok, bass_pc=bass_pc, lead_pc=lead_pc,
-                        section=section, drop_on=drop_on, ttd=ttd, hype=hype,
+                        section=section, drop_on=drop_on, ttd=ttd, hype=hype, key=key,
                         have=json.dumps(have),
                         # Raw inputs of the section labeller, so it can be re-tuned quickly.
                         aux_mix_db=mix_db.astype(np.float16),

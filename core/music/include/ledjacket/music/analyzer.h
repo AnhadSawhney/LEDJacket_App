@@ -24,7 +24,8 @@ struct AnalyzerConfig {
     // envelope becomes nn_beat_weight * beat probability + dsp_beat_weight * DSP envelope,
     // and the downbeat evidence gets nn_downbeat_weight * downbeat probability added.
     bool neural_drums = true;
-    bool neural_beats = true;        // beat grid from the bar-pointer HMM on model output
+    bool neural_beats = true;
+    bool neural_key = true;          // song key from the model's key head        // beat grid from the bar-pointer HMM on model output
     float bar_tempo_lambda = 100.f;  // HMM tempo-change stiffness
     float nn_beat_weight = 1.0f;
     float dsp_beat_weight = 0.3f;
