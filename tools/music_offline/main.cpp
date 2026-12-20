@@ -21,10 +21,17 @@ using namespace lj::music;
 
 static const char* kKeyNames[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
 
-static int run(const WavData& wav, const char* csv_path, const char* beats_path, bool quiet) {
+static int run(const WavData& wav, const char* csv_path, const char* beats_path, bool quiet, const char* model) {
     AnalyzerConfig cfg;
     cfg.sample_rate = wav.sample_rate;
     Analyzer analyzer(cfg);
+    if (model) {
+        std::string err;
+        if (!analyzer.load_model(model, err)) {
+            std::fprintf(stderr, "model: %s\n", err.c_str());
+            return 1;
+        }
+    }
 
     FILE* csv = csv_path ? std::fopen(csv_path, "w") : nullptr;
     FILE* beats = beats_path ? std::fopen(beats_path, "w") : nullptr;
@@ -33,7 +40,10 @@ static int run(const WavData& wav, const char* csv_path, const char* beats_path,
                      "time,lufs,loud_norm,sub,bass,lowmid,mid,highmid,presence,air,centroid,flatness,width,"
                      "onset,onset_fired,kick,kick_fired,snare,snare_fired,hat,hat_fired,"
                      "bpm,tempo_conf,beat_conf,beat_phase,beat_fired,downbeat_fired,beat_in_bar,"
-                     "energy,tension,release,release_fired,novelty,riser,crescendo,bass_drop,density\n");
+                     "energy,tension,release,release_fired,novelty,riser,crescendo,bass_drop,density,key_root,key_minor%s\n",
+                     model ? ",nn_kick,nn_snare,nn_hat,nn_beat,nn_downbeat,nn_drums,nn_bass,nn_vocals,nn_other,"
+                             "nn_fut_drums4,nn_fut_bass4,nn_fut_mix4,nn_bass_pc,nn_lead_pc"
+                           : "");
     }
 
     double next_report = 10.0;
@@ -44,14 +54,21 @@ static int run(const WavData& wav, const char* csv_path, const char* beats_path,
                          "%.3f,%.2f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.1f,%.3f,%.3f,"
                          "%.4f,%d,%.4f,%d,%.4f,%d,%.4f,%d,"
                          "%.2f,%.3f,%.3f,%.3f,%d,%d,%d,"
-                         "%.3f,%.3f,%.3f,%d,%.3f,%.3f,%.3f,%.3f,%.3f\n",
+                         "%.3f,%.3f,%.3f,%d,%.3f,%.3f,%.3f,%.3f,%.3f,%d,%d",
                          s.time, s.loudness_lufs, s.loudness_norm, s.band[0], s.band[1], s.band[2], s.band[3],
                          s.band[4], s.band[5], s.band[6], s.centroid_hz, s.flatness, s.stereo_width,
                          s.onset.strength, s.onset.fired, s.kick.strength, s.kick.fired, s.snare.strength,
                          s.snare.fired, s.hat.strength, s.hat.fired, s.bpm, s.tempo_confidence, s.beat_confidence,
                          s.beat_phase, s.beat_fired, s.downbeat_fired, s.beat_in_bar, s.energy, s.tension,
                          s.release, s.release_fired, s.novelty, s.cue_riser, s.cue_crescendo, s.cue_bass_drop,
-                         s.cue_density);
+                         s.cue_density, s.key_root, s.key_minor ? 1 : 0);
+            if (model) {
+                const auto& n = s.neural;
+                std::fprintf(csv, ",%.4f,%.4f,%.4f,%.4f,%.4f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%d,%d", n.kick, n.snare,
+                             n.hat, n.beat, n.downbeat, n.stem[0], n.stem[1], n.stem[2], n.stem[3], n.future[0][3],
+                             n.future[1][3], n.future[2][3], n.bass_pc, n.lead_pc);
+            }
+            std::fputc('\n', csv);
         }
         if (beats && s.beat_fired) std::fprintf(beats, "%.3f %d\n", s.time, s.beat_in_bar);
         if (s.release_fired && !quiet) std::printf("  %7.2f s  RELEASE (drop) size %.2f\n", s.time, s.release);
@@ -133,17 +150,19 @@ static int selftest() {
 int main(int argc, char** argv) {
     if (argc >= 2 && !std::strcmp(argv[1], "--selftest")) return selftest();
     if (argc < 2) {
-        std::fprintf(stderr, "usage: music_offline <file.wav> [--csv out.csv] [--beats beats.txt] [--quiet]\n"
+        std::fprintf(stderr, "usage: music_offline <file.wav> [--csv out.csv] [--beats beats.txt] [--quiet] [--model m.ljnet]\n"
                              "       music_offline --selftest\n");
         return 2;
     }
     const char* csv = nullptr;
     const char* beats = nullptr;
     bool quiet = false;
+    const char* model = nullptr;
     for (int i = 2; i < argc; ++i) {
         if (!std::strcmp(argv[i], "--csv") && i + 1 < argc) csv = argv[++i];
         else if (!std::strcmp(argv[i], "--beats") && i + 1 < argc) beats = argv[++i];
         else if (!std::strcmp(argv[i], "--quiet")) quiet = true;
+        else if (!std::strcmp(argv[i], "--model") && i + 1 < argc) model = argv[++i];
     }
     WavData wav;
     std::string err;
@@ -153,5 +172,5 @@ int main(int argc, char** argv) {
     }
     std::printf("%s: %d Hz, %d ch, %.1f s\n", argv[1], wav.sample_rate, wav.channels,
                 double(wav.frames()) / wav.sample_rate);
-    return run(wav, csv, beats, quiet);
+    return run(wav, csv, beats, quiet, model);
 }

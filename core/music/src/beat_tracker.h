@@ -67,7 +67,9 @@ private:
     std::vector<float> window_;
 
     // Phase-locked loop.
-    double phase_ = 0.0;
+    double phase_ = 0.0;        // beats since the last beat, onset-envelope time
+    double shown_phase_ = 0.0;  // phase_ advanced by the detection latency
+    int big_error_hops_ = 0;
     float beat_conf_ = 0.f;
     uint64_t last_beat_hop_ = 0;
 

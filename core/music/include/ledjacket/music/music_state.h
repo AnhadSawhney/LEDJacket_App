@@ -114,6 +114,21 @@ struct MusicState {
     float cue_crescendo = 0.f;  // loudness climbing
     float cue_bass_drop = 0.f;  // bass removed while highs remain
     float cue_density = 0.f;    // onset rate climbing
+
+    // ---- Learned model (only when a .ljnet model is loaded) ------------------------
+    // Outputs of the small causal network trained in tools/music_model on stems,
+    // beats and notes from offline teacher models. All probabilities are 0..1.
+    struct Neural {
+        bool active = false;
+        float kick = 0.f, snare = 0.f, hat = 0.f;  // onset probability this hop
+        float beat = 0.f, downbeat = 0.f;          // beat / downbeat probability this hop
+        std::array<float, 4> stem{};               // drums, bass, vocals, other: dB vs mix level / 10
+        std::array<float, 4> stem_level{};         // same, mapped to 0..1 for display
+        // Predicted level of drums, bass and mix at +0.5, 1, 2, 4, 8 s (dB vs mix level / 10).
+        std::array<std::array<float, 5>, 3> future{};
+        int bass_pc = -1, lead_pc = -1;            // 0..11 (C..B) or -1 when none
+        float bass_conf = 0.f, lead_conf = 0.f;
+    } neural;
 };
 
 }  // namespace lj::music

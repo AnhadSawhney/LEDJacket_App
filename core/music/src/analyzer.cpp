@@ -17,6 +17,7 @@
 #include "beat_tracker.h"
 #include "dsp_util.h"
 #include "fft.h"
+#include "music_net.h"
 
 namespace lj::music {
 
@@ -108,6 +109,7 @@ float band_flux(const std::vector<float>& cur, const std::vector<float>& ref, in
 
 struct Analyzer::Impl {
     AnalyzerConfig cfg;
+    detail::MusicNet net;
     double sr = 48000;
     int hop = 480;
     float dt = 0.01f;
@@ -154,8 +156,9 @@ struct Analyzer::Impl {
     History<std::array<float, 12>> chroma_hist{24}, bass_hist{24};
     int key_countdown = 0;
 
-    // Rhythm.
+    // Rhythm. In dance music the kick marks the beat, so it dominates the beat envelope.
     BeatTracker beat;
+    float beat_odf_full = 0.5f, beat_odf_kick = 1.0f;
     uint64_t phrase_anchor_bar = 0;
 
     // Structure.
@@ -233,6 +236,8 @@ struct Analyzer::Impl {
     }
 
     void reset() {
+        if (net.loaded()) net.reset();
+        st.neural = MusicState::Neural{};
         std::fill(ring.begin(), ring.end(), 0.f);
         write_pos = 0;
         hop_fill = 0;
@@ -346,11 +351,44 @@ struct Analyzer::Impl {
         f_mid.compute(ring, write_pos);
         f_long.compute(ring, write_pos);
 
+        if (net.loaded()) neural();
         spectral_features(present);
         onsets(present);
         harmony(present);
         rhythm(present);
         structure(present);
+    }
+
+    void neural() {
+        const float* o = net.step(f_mid.power.data());
+        auto sig = [](float x) { return 1.f / (1.f + std::exp(-x)); };
+        auto& n = st.neural;
+        n.active = true;
+        n.kick = sig(o[detail::MusicNet::kKick]);
+        n.snare = sig(o[detail::MusicNet::kSnare]);
+        n.hat = sig(o[detail::MusicNet::kHat]);
+        n.beat = sig(o[detail::MusicNet::kBeat]);
+        n.downbeat = sig(o[detail::MusicNet::kDownbeat]);
+        for (int i = 0; i < 4; ++i) {
+            n.stem[i] = o[detail::MusicNet::kStemNow + i];
+            n.stem_level[i] = clamp01((n.stem[i] + 3.f) / 3.5f);  // -30 dB .. +5 dB
+        }
+        for (int s = 0; s < 3; ++s)
+            for (int h = 0; h < 5; ++h) n.future[s][h] = o[detail::MusicNet::kFuture + s * 5 + h];
+        auto pc = [&](int base, int& out, float& conf) {
+            float mx = o[base];
+            for (int i = 1; i < 13; ++i) mx = std::max(mx, o[base + i]);
+            float sum = 0;
+            int best = 0;
+            for (int i = 0; i < 13; ++i) {
+                sum += std::exp(o[base + i] - mx);
+                if (o[base + i] > o[base + best]) best = i;
+            }
+            conf = 1.f / sum;  // softmax probability of the best class
+            out = best == 12 ? -1 : best;
+        };
+        pc(detail::MusicNet::kBassPc, n.bass_pc, n.bass_conf);
+        pc(detail::MusicNet::kLeadPc, n.lead_pc, n.lead_conf);
     }
 
     void spectral_features(bool present) {
@@ -520,7 +558,7 @@ struct Analyzer::Impl {
     }
 
     void rhythm(bool present) {
-        float odf = st.onset.strength + 0.7f * st.kick.strength;
+        float odf = beat_odf_full * st.onset.strength + beat_odf_kick * st.kick.strength;
         float bass_change = 0, chroma_change = 0;
         if (bass_hist.size() > 20) {
             bass_change = dist(bass_hist.at(0), bass_hist.at(20));
@@ -630,5 +668,10 @@ void Analyzer::reset() { impl_->reset(); }
 void Analyzer::nudge_tempo(double factor) { impl_->beat.nudge_tempo(factor); }
 double Analyzer::sample_rate() const { return impl_->sr; }
 int Analyzer::hop_size() const { return impl_->hop; }
+bool Analyzer::load_model(const std::string& path, std::string& error) {
+    if (!impl_->net.load(path, error)) return false;
+    impl_->net.configure(impl_->sr, kFftMid, impl_->dt);
+    return true;
+}
 
 }  // namespace lj::music

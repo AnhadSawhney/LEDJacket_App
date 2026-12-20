@@ -12,6 +12,8 @@ constexpr double kPriorCenterBpm = 130.0;
 constexpr double kPriorOctaves = 0.55;  // standard deviation of the log2-tempo prior
 constexpr double kTempoWindowS = 6.0;
 constexpr double kPhaseWindowS = 4.0;
+constexpr double kPhaseJumpS = 1.5;   // a phase jump must persist this long
+constexpr double kBeatLeadS = 0.020;  // onset detection latency compensated in the beat output
 
 double wrap_half(double x) {
     x -= std::floor(x + 0.5);
@@ -42,6 +44,8 @@ void BeatTracker::reset() {
     candidate_votes_ = 0;
     tempo_conf_ = 0.f;
     phase_ = 0.0;
+    shown_phase_ = 0.0;
+    big_error_hops_ = 0;
     beat_conf_ = 0.f;
     last_beat_hop_ = 0;
     slot_score_.fill(0.f);
@@ -90,7 +94,7 @@ const BeatOutput& BeatTracker::process(float odf, float downbeat_evidence, bool 
     out_.bpm = period_ > 0 ? static_cast<float>(60.0 * fr_ / period_) : 0.f;
     out_.tempo_confidence = tempo_conf_;
     out_.beat_confidence = beat_conf_;
-    out_.phase = static_cast<float>(phase_);
+    out_.phase = static_cast<float>(shown_phase_);
     out_.period_hops = period_;
     return out_;
 }
@@ -239,24 +243,35 @@ void BeatTracker::track_phase() {
     float contrast = static_cast<float>(std::clamp((best - mean) / (best + 1e-9), 0.0, 1.0));
     beat_conf_ += 0.03f * (contrast - beat_conf_);
     double gain = 0.02 + 0.10 * contrast;
+    // Small errors are corrected continuously. A large error (the onsets now favour a
+    // different phase, often the off-beat) is ignored until it has persisted, so a few
+    // syncopated bars do not drag the grid around.
+    if (std::abs(err) > 0.2 && beat_conf_ > 0.25f) {
+        if (++big_error_hops_ < static_cast<int>(kPhaseJumpS * fr_)) err = 0.0;
+    } else {
+        big_error_hops_ = std::max(0, big_error_hops_ - 2);
+    }
     phase_ += gain * err;
+    if (phase_ >= 1.0) phase_ -= 1.0;
+    if (phase_ < 0.0) phase_ += 1.0;
 
-    if (phase_ >= 1.0) {
-        phase_ -= 1.0;
-        if (static_cast<double>(hop_ - last_beat_hop_) >= 0.6 * P) {
-            last_beat_hop_ = hop_;
-            ++out_.beat_count;
-            out_.beat_fired = true;
-            pending_beats_.push_back(hop_);
-            pending_index_.push_back(out_.beat_count);
-            out_.beat_in_bar = static_cast<int>((out_.beat_count + 4 - downbeat_slot_) % 4);
-            if (out_.beat_in_bar == 0) {
-                ++out_.bar_count;
-                out_.downbeat_fired = true;
-            }
+    // The onset envelope lags the sound by the detection latency. Report the phase
+    // shifted forward by that much, so beats fire when the beat is actually heard.
+    double shown = phase_ + kBeatLeadS * fr_ / P;
+    shown -= std::floor(shown);
+    bool wrapped = shown < shown_phase_ - 0.5;
+    shown_phase_ = shown;
+    if (wrapped && static_cast<double>(hop_ - last_beat_hop_) >= 0.6 * P) {
+        last_beat_hop_ = hop_;
+        ++out_.beat_count;
+        out_.beat_fired = true;
+        pending_beats_.push_back(hop_);
+        pending_index_.push_back(out_.beat_count);
+        out_.beat_in_bar = static_cast<int>((out_.beat_count + 4 - downbeat_slot_) % 4);
+        if (out_.beat_in_bar == 0) {
+            ++out_.bar_count;
+            out_.downbeat_fired = true;
         }
-    } else if (phase_ < 0.0) {
-        phase_ += 1.0;
     }
 }
 

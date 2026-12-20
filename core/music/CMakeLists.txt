@@ -4,6 +4,7 @@ add_library(lj_music STATIC
   src/analyzer.cpp
   src/beat_tracker.cpp
   src/fft.cpp
+  src/music_net.cpp
   src/wav_reader.cpp
 )
 target_include_directories(lj_music PUBLIC include PRIVATE src)

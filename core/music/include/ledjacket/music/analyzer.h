@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <functional>
 #include <memory>
+#include <string>
 
 #include "ledjacket/music/music_state.h"
 
@@ -41,6 +42,11 @@ public:
 
     // Manual tempo correction from the user: multiply the current tempo by 2 or 0.5.
     void nudge_tempo(double factor);
+
+    // Load a learned model (.ljnet from tools/music_model/export.py). Optional: without
+    // one the DSP analysis runs alone and state().neural.active stays false. Allocates;
+    // call before streaming starts. Returns false and sets `error` on failure.
+    bool load_model(const std::string& path, std::string& error);
 
     double sample_rate() const;
     int hop_size() const;
