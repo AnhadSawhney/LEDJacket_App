@@ -20,6 +20,7 @@ import csv
 import glob
 import json
 import os
+import re
 import hashlib
 import subprocess
 import sys
@@ -70,6 +71,40 @@ def items():
                 if os.path.exists(p):
                     it["key"] = open(p).read().strip()
             out.append(it)
+    # Held-out tracks of the user's own library, labelled by the offline teachers
+    # (same split as tools/music_model/train.py: md5(id) % 10 == 0).
+    idx = os.path.join(DATA, "teacher", "index.jsonl")
+    man = os.path.join(DATA, "library", "manifest.jsonl")
+    if os.path.exists(idx) and os.path.exists(man):
+        paths = {}
+        for line in open(man, encoding="utf-8"):
+            try:
+                d = json.loads(line)
+                paths[str(d["id"])] = d["path"]
+            except Exception:
+                pass
+        for line in open(idx, encoding="utf-8"):
+            try:
+                d = json.loads(line)
+            except Exception:
+                continue
+            tid = str(d["id"])
+            if tid in paths and d.get("complete") and int(hashlib.md5(tid.encode()).hexdigest(), 16) % 10 == 0:
+                out.append(dict(id="lib_" + tid, set="library-val", audio=paths[tid],
+                                teacher=os.path.join(DATA, "teacher", tid), title=d.get("title")))
+    # Yadati et al. 2018: CC-licensed SoundCloud EDM with expert drop / build / break labels.
+    yl = os.path.join(DATA, "groundtruth", "yadati", "labels.jsonl")
+    if os.path.exists(yl):
+        for line in open(yl, encoding="utf-8"):
+            try:
+                d = json.loads(line)
+            except Exception:
+                continue
+            if d.get("path") and os.path.exists(d["path"]):
+                ev = d.get("events", [])
+                out.append(dict(id="yd_" + re.sub(r"[^A-Za-z0-9]+", "_", str(d["id"]))[:60], set="yadati", audio=d["path"],
+                                drops=sorted(e["t"] for e in ev if e.get("type") == "drop"),
+                                builds=sorted(e["t"] for e in ev if e.get("type") in ("build", "build_start"))))
     for f in sorted(glob.glob(os.path.join(DATA, "extra", "*"))):
         if f.lower().endswith((".wav", ".mp3", ".flac")):
             name = os.path.splitext(os.path.basename(f))[0]
@@ -186,7 +221,7 @@ def prepare(only=None):
             continue
         decode(it["audio"], wav_path(it))
         rp = ref_path(it)
-        if os.path.exists(rp):
+        if os.path.exists(rp) and it["set"] != "library-val":
             continue
         try:
             ref = make_ref(it)
@@ -201,6 +236,25 @@ def prepare(only=None):
 
 def make_ref(it):
         ref = {k: it.get(k) for k in ("bpm", "key")}
+        if it["set"] == "yadati":
+            ref.update(drops=it["drops"], builds=it["builds"])
+            return ref
+        if it["set"] == "library-val":
+            sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "music_model"))
+            import sections as S
+            T = it["teacher"]
+            ld = lambda n: json.load(open(os.path.join(T, n))) if os.path.exists(os.path.join(T, n)) else None
+            bj, sj, dj, kj = ld("beats.json"), ld("structure.json"), ld("drums.json"), ld("key_cnn.json")
+            b, d = S.grid(bj, sj)
+            ref.update(beats=list(map(float, b)), downbeats=list(map(float, d)), beats_source="teacher grid")
+            if bj and bj.get("bpm_edm"):
+                ref["bpm"] = float(bj["bpm_edm"])
+            if dj:
+                ref["drums"] = {k: dj.get(k, []) for k in ("kick", "snare", "hat")}
+                ref["drums_source"] = "adtof"
+            if kj and kj.get("global", {}).get("conf", 0) >= 0.4:
+                ref["key"] = kj["global"]["key"]
+            return ref
         if it["set"].startswith("mshoxxdb"):
             beats, downbeats, notes, hist = midi_reference(it["midis"])
             ref.update(beats=beats, downbeats=downbeats, pc_hist=hist, beats_source="midi",
@@ -272,6 +326,19 @@ def score(only=None, verbose=False):
         d = load_engine(engine_csv(it))
         t = d["time"]
         r = dict(id=it["id"], set=it["set"])
+        if ref.get("drops"):
+            # Drops: the model's drop head when present, else the DSP release detector.
+            if "nn_drop" in d.dtype.names:
+                p_, last, est = d["nn_drop"], -1e9, []
+                for i in range(1, len(p_) - 1):
+                    if p_[i] >= 0.5 and p_[i] >= p_[i - 1] and p_[i] > p_[i + 1] and t[i] - last > 8:
+                        est.append(t[i])
+                        last = t[i]
+                est = np.array(est)
+            else:
+                est = fired_times(d, "release_fired")
+            f, pr, rc = mir_eval.onset.f_measure(np.array(ref["drops"]), est, window=3.0)
+            r.update(drop_f=f, drop_p=pr, drop_r=rc)
         dur = t[-1]
         # Tempo: median over the second half of the track (the tracker has settled).
         bpm_est = float(np.median(d["bpm"][t > dur * 0.5])) if dur > 10 else 0.0
@@ -344,7 +411,7 @@ def estimate_key(hist):
 def report(rows, verbose):
     sets = sorted(set(r["set"] for r in rows))
     metrics = ["tempo_acc1", "tempo_acc2", "beat_f", "beat_f_aligned", "beat_offset_ms", "beat_cmlt", "beat_amlt",
-               "downbeat_f", "kick_f", "kick_offset_ms", "snare_f", "hat_f", "key_score"]
+               "downbeat_f", "kick_f", "kick_offset_ms", "snare_f", "hat_f", "key_score", "drop_f", "drop_p", "drop_r"]
     print(f"{'set':18s} {'n':>4s} " + " ".join(f"{m[:14]:>14s}" for m in metrics))
     for s in sets + ["ALL"]:
         rs = [r for r in rows if s == "ALL" or r["set"] == s]

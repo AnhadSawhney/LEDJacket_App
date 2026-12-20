@@ -33,7 +33,10 @@ void BarTracker::init(double hop_rate, double min_bpm, double max_bpm, double te
         double sum = 0;
         for (size_t i = 0; i < n; ++i) {
             double r = double(tempi_[i].period) / tempi_[j].period;
-            double v = std::exp(-lambda_ * std::abs(r - 1.0));
+            // Tempo prior: log-normal around 140 BPM (bass music), applied on entry.
+            double bpm_i = 60.0 * fr_ / tempi_[i].period;
+            double z = std::log2(bpm_i / 140.0) / 0.6;
+            double v = std::exp(-lambda_ * std::abs(r - 1.0)) * std::exp(-0.5 * z * z * prior_strength_);
             if (v < 1e-6) v = 0;
             trans_[j * n + i] = static_cast<float>(v);
             sum += v;

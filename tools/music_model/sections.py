@@ -18,6 +18,9 @@ FPS = 100.0
 def grid(beats_json, structure_json):
     """Beats and downbeats on the charted (full-time) grid."""
     beats, downs = None, None
+    if beats_json and beats_json.get("beats_source") == "constant_grid_fit":
+        # Constant-tempo grid fitted to Beat This, downbeat phase already voted.
+        return np.asarray(beats_json["beats"], float), np.asarray(beats_json.get("downbeats", []), float)
     if structure_json and structure_json.get("beats_edm"):
         beats = np.asarray(structure_json["beats_edm"], float)
         downs = np.asarray(structure_json.get("downbeats", []), float)

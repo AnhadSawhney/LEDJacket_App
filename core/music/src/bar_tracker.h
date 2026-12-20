@@ -37,11 +37,16 @@ private:
         int head = 0;     // ring head: position p lives at alpha_[offset + (head + p) % len]
         int region = 1;   // beat-region length in hops
     };
-    float& at(Tempo& t, int p) { return alpha_[t.offset + (t.head + p) % t.len]; }
+    float& at(Tempo& t, int p) {  // 0 <= p < len
+        int i = t.head + p;
+        if (i >= t.len) i -= t.len;
+        return alpha_[t.offset + i];
+    }
 
     double fr_ = 100.0;
     double lead_s_ = 0.0;
     double lambda_ = 100.0;
+    double prior_strength_ = 0.05;  // per beat boundary, so it accumulates over time
     std::vector<Tempo> tempi_;
     std::vector<float> alpha_;
     std::vector<float> trans_;   // [from * n + to]
