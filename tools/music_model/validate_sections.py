@@ -52,8 +52,12 @@ def main():
         dc = drop_comments(tid)
         if not dc:
             continue
-        d = np.load(f)
-        if "drop_on" not in d:
+        try:
+            d = np.load(f)
+            ok = "drop_on" in d
+        except Exception:
+            continue
+        if not ok:
             continue
         on = d["drop_on"]
         starts = (np.flatnonzero(np.diff(np.concatenate([[0], on])) > 0) + 1) / 100.0

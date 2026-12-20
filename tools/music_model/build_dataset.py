@@ -225,10 +225,19 @@ def build_one(tid, audio_path, tdir):
             have["hype"] = 1
 
     os.makedirs(OUT, exist_ok=True)
-    np.savez_compressed(os.path.join(OUT, tid + ".npz"), x=x.astype(np.float16), onsets=onsets, stem_now=stem_now,
+    tmp = os.path.join(OUT, tid + ".partial")
+    with open(tmp, "wb") as fh:
+        np.savez_compressed(fh, x=x.astype(np.float16), onsets=onsets, stem_now=stem_now,
                         future=future, future_ok=future_ok, bass_pc=bass_pc, lead_pc=lead_pc,
                         section=section, drop_on=drop_on, ttd=ttd, hype=hype,
-                        have=json.dumps(have))
+                        have=json.dumps(have),
+                        # Raw inputs of the section labeller, so it can be re-tuned quickly.
+                        aux_mix_db=mix_db.astype(np.float16),
+                        aux_drums_db=stem_db.get("drums", np.zeros(n)).astype(np.float16),
+                        aux_bass_db=stem_db.get("bass", np.zeros(n)).astype(np.float16),
+                        aux_downbeats=np.asarray(downs, np.float32),
+                        aux_bounds=np.asarray([g["start"] for g in (stc or {}).get("segments", [])], np.float32))
+    os.replace(tmp, os.path.join(OUT, tid + ".npz"))
     return have
 
 

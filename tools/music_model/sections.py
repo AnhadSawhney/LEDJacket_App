@@ -36,7 +36,11 @@ def grid(beats_json, structure_json):
     return beats, beats[ph::4]
 
 
-def label(mix_db, drums_db, bass_db, downbeats, boundaries, n):
+PARAMS = dict(drop_thr=-7.0, step_db=6.0, pre_bars=8, min_drop_bars=4)
+
+
+def label(mix_db, drums_db, bass_db, downbeats, boundaries, n, params=None):
+    P = dict(PARAMS, **(params or {}))
     """Per-frame section ids (int8), drop-start frames, and the drop segment list."""
     sec = np.zeros(n, np.int8)
     if len(downbeats) < 4:
@@ -69,7 +73,14 @@ def label(mix_db, drums_db, bass_db, downbeats, boundaries, n):
     for a, b in zip(edges[:-1], edges[1:]):
         segs.append(dict(a=int(a), b=int(b), inten=float(np.median(inten[a:b])), mix=float(np.median(rm[a:b]))))
     for s in segs:
-        s["drop"] = s["inten"] > -7 and (s["b"] - s["a"]) >= 4
+        s["drop"] = s["inten"] > P["drop_thr"] and (s["b"] - s["a"]) >= P["min_drop_bars"]
+    # A drop must arrive: the bars before it are clearly quieter (the build / breakdown),
+    # unless the bars right before are already drop (then it continues the drop).
+    for i, s in enumerate(segs):
+        if s["drop"] and not (i > 0 and segs[i - 1]["drop"]):
+            pre = inten[max(0, s["a"] - P["pre_bars"]):s["a"]]
+            if s["a"] == 0 or len(pre) == 0 or np.median(pre) > s["inten"] - P["step_db"]:
+                s["drop"] = False
     # A short non-drop stretch (< 4 bars) between two drops is a fill or switch-up inside
     # one drop, not a new section.
     for i in range(1, len(segs) - 1):

@@ -50,7 +50,10 @@ struct Options {
     std::vector<double> snapshot_at;
     bool exit_after = false;
     int width = 1600, height = 1000;
+    std::string model;  // .ljnet; default: music.ljnet next to the exe, if present
 };
+
+std::string g_model_path;  // read by the analysis thread
 
 std::string narrow(const wchar_t* w) {
     int n = WideCharToMultiByte(CP_UTF8, 0, w, -1, nullptr, 0, nullptr, nullptr);
@@ -78,6 +81,7 @@ Options parse_options() {
         else if (a == "--span") o.span = std::clamp(atof(next().c_str()), 2.0, 60.0);
         else if (a == "--snapshot") o.snapshot = next();
         else if (a == "--exit") o.exit_after = true;
+        else if (a == "--model") o.model = next();
         else if (a == "--size") sscanf(next().c_str(), "%dx%d", &o.width, &o.height);
         else if (a == "--snapshot-at") {
             std::string list = next();
@@ -91,6 +95,14 @@ Options parse_options() {
         }
     }
     LocalFree(argv);
+    if (o.model.empty()) {
+        wchar_t exe[MAX_PATH];
+        GetModuleFileNameW(nullptr, exe, MAX_PATH);
+        std::wstring dir(exe);
+        dir = dir.substr(0, dir.find_last_of(L"\\/") + 1);
+        std::string cand = narrow((dir + L"music.ljnet").c_str());
+        if (GetFileAttributesW((dir + L"music.ljnet").c_str()) != INVALID_FILE_ATTRIBUTES) o.model = cand;
+    }
     std::sort(o.snapshot_at.begin(), o.snapshot_at.end());
     return o;
 }
@@ -147,6 +159,10 @@ void analysis_main(AudioSource* src, Shared* sh, std::atomic<bool>* running) {
             lj::music::AnalyzerConfig cfg;
             cfg.sample_rate = src->sample_rate.load();
             analyzer = std::make_unique<lj::music::Analyzer>(cfg);
+            if (!g_model_path.empty()) {
+                std::string err;
+                if (!analyzer->load_model(g_model_path, err)) OutputDebugStringA(("model: " + err + "\n").c_str());
+            }
             sh->clear();
         }
         if (sh->reset.exchange(false)) {
@@ -626,7 +642,35 @@ void draw_frame(Painter& p, float W, float H, const Frame& fr) {
         legend(p, lr[5], 2, L"release", kRelease);
         legend(p, lr[5], 3, L"novelty", kNovelty);
     }
-    // Tension cues.
+    // Tension cues, or the learned model's view when one is loaded.
+    if (!st.empty() && st.back().neural.active) {
+        D2D1_RECT_F pl = lane(p, lr[6], L"Model", ax, st, now);
+        TimeAxis a = ax;
+        a.r = pl;
+        // Section colour band along the bottom.
+        static const uint32_t kSec[6] = {0x30343c, 0x4f8cff, 0xffc53d, 0xe5484d, 0x29c5c9, 0x8e6bd8};
+        float band_top = pl.bottom - 10;
+        for (size_t i = 1; i < st.size(); ++i) {
+            float x0 = a.x(st[i - 1].time), x1 = a.x(st[i].time);
+            if (x1 < pl.left || x0 > pl.right) continue;
+            p.fill({std::max(x0, pl.left), band_top, std::min(x1 + 0.5f, pl.right), pl.bottom}, kSec[st[i].neural.section], 0.9f);
+        }
+        D2D1_RECT_F up = {pl.left, pl.top, pl.right, band_top - 2};
+        static const uint32_t kStem[4] = {0xff8a3d, 0xe5484d, 0x3ddc97, 0x4f8cff};
+        for (int k = 0; k < 4; ++k)
+            p.polyline(series(a, up, st, [k](const MusicState& m) { return m.neural.stem_level[k]; }), kStem[k], 0.8f, 1.1f);
+        p.polyline(series(a, up, st, [](const MusicState& m) { return std::min(1.f, m.neural.hype); }), 0xffffff, 0.95f, 1.8f,
+                   up.bottom, 0.10f);
+        p.polyline(series(a, up, st, [](const MusicState& m) { return 1.f - m.neural.time_to_drop / 32.f; }), 0xffc53d, 0.9f,
+                   1.4f);
+        event_ticks(p, a, up.top, up.bottom, st, [](const MusicState& m) { return m.neural.drop > 0.5f; }, 0xe5484d, 1.f, 2.f);
+        legend(p, lr[6], 0, L"drums", kStem[0]);
+        legend(p, lr[6], 1, L"bass", kStem[1]);
+        legend(p, lr[6], 2, L"vocals", kStem[2]);
+        legend(p, lr[6], 3, L"other", kStem[3]);
+        legend(p, lr[6], 4, L"hype", 0xffffff);
+        legend(p, lr[6], 5, L"drop coming", 0xffc53d);
+    } else {
     {
         D2D1_RECT_F pl = lane(p, lr[6], defs[6].title, ax, st, now);
         TimeAxis a = ax;
@@ -639,6 +683,7 @@ void draw_frame(Painter& p, float W, float H, const Frame& fr) {
         legend(p, lr[6], 1, L"crescendo", 0xffc53d);
         legend(p, lr[6], 2, L"bass removed", 0xe5484d);
         legend(p, lr[6], 3, L"denser hits", 0x29c5c9);
+    }
     }
     // Chroma.
     {
@@ -885,6 +930,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
         MessageBoxW(nullptr, widen("Cannot start audio source: " + err).c_str(), L"music_viewer", MB_ICONERROR);
         return 1;
     }
+    g_model_path = app.opt.model;
     app.analysis = std::thread(analysis_main, app.source.get(), &app.shared, &app.running);
 
     WNDCLASSEXW wc = {sizeof wc};
