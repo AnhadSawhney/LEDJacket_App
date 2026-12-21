@@ -42,12 +42,22 @@ class MusicAnalyzerBridge(
       return
     }
     try {
-      val modelFile = ensureModelExtracted()
+      val modelFile = ensureModelExtracted("music.ljnet")
       val err = nativeLoadModel(h, modelFile.absolutePath)
       if (err.isEmpty()) {
         modelLoaded = true
         modelStatusMessage = "v3.ljnet active"
         Log.i(TAG, "Loaded bundled model successfully: ${modelFile.absolutePath}")
+        val beatErr = try {
+          nativeLoadBeatModel(h, ensureModelExtracted("beat.ljnet").absolutePath)
+        } catch (t: Throwable) {
+          t.message ?: "beat model error"
+        }
+        if (beatErr.isEmpty()) {
+          modelStatusMessage = "v3.ljnet + beat model active"
+        } else {
+          Log.e(TAG, "Beat model load error: $beatErr")
+        }
       } else {
         modelLoaded = false
         modelStatusMessage = "Load failed: $err"
@@ -164,14 +174,17 @@ class MusicAnalyzerBridge(
   /** Raw native handle for direct zero-JNI-overhead wiring to the GLES3 compositor. */
   fun rawHandle(): Long = handle
 
-  private fun ensureModelExtracted(): File {
+  private fun ensureModelExtracted(name: String): File {
     val dir = File(context.filesDir, "models")
     if (!dir.exists()) dir.mkdirs()
-    val out = File(dir, "music.ljnet")
-    val assetStream = context.assets.open("models/music.ljnet")
+    val out = File(dir, name)
+    // Re-extract after every app install/update: a retrained model can keep the same byte size.
+    val installed = context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime
+    val assetStream = context.assets.open("models/$name")
     assetStream.use { input ->
       val expectedBytes = input.available()
-      if (out.exists() && out.length() > 100_000L && out.length() == expectedBytes.toLong()) {
+      if (out.exists() && out.length() > 100_000L && out.length() == expectedBytes.toLong() &&
+          out.lastModified() >= installed) {
         return out
       }
       FileOutputStream(out).use { fos ->
@@ -191,6 +204,7 @@ class MusicAnalyzerBridge(
   private external fun nativeCreate(sampleRate: Double): Long
   private external fun nativeDestroy(handle: Long)
   private external fun nativeLoadModel(handle: Long, path: String): String
+  private external fun nativeLoadBeatModel(handle: Long, path: String): String
   private external fun nativeProcessAudio(handle: Long, samples: FloatArray, frames: Int, channels: Int): Boolean
   private external fun nativeReadState(
     handle: Long,

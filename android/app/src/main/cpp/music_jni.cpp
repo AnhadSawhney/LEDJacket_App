@@ -177,6 +177,35 @@ Java_com_ledjacket_app_audio_MusicAnalyzerBridge_nativeLoadModel(
     return env->NewStringUTF(error.c_str());
 }
 
+// Dedicated beat model (beat.ljnet). Load after the main model; beats then come from it and the beat-agents tracker.
+JNIEXPORT jstring JNICALL
+Java_com_ledjacket_app_audio_MusicAnalyzerBridge_nativeLoadBeatModel(
+    JNIEnv* env,
+    jobject /*thiz*/,
+    jlong handle,
+    jstring path_j) {
+    auto* ctx = from_handle(handle);
+    if (!ctx || !path_j) return env->NewStringUTF("invalid handle or path");
+
+    const char* path_c = env->GetStringUTFChars(path_j, nullptr);
+    std::string path(path_c ? path_c : "");
+    env->ReleaseStringUTFChars(path_j, path_c);
+
+    std::string error;
+    bool ok = false;
+    {
+        std::lock_guard<std::mutex> lock(ctx->analyzer_mutex);
+        ok = ctx->analyzer->load_beat_model(path, error);
+    }
+    if (ok) {
+        __android_log_print(ANDROID_LOG_INFO, kLogTag, "Loaded beat model: %s", path.c_str());
+        return env->NewStringUTF("");
+    }
+    __android_log_print(ANDROID_LOG_ERROR, kLogTag, "Failed to load beat model (%s): %s",
+                        path.c_str(), error.c_str());
+    return env->NewStringUTF(error.c_str());
+}
+
 JNIEXPORT jboolean JNICALL
 Java_com_ledjacket_app_audio_MusicAnalyzerBridge_nativeProcessAudio(
     JNIEnv* env,
