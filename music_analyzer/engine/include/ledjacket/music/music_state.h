@@ -116,7 +116,7 @@ struct MusicState {
     float cue_density = 0.f;    // onset rate climbing
 
     // ---- Learned model (only when a .ljnet model is loaded) ------------------------
-    // Outputs of the small causal network trained in tools/music_model on stems,
+    // Outputs of the small causal network trained in music_analyzer/model on stems,
     // beats and notes from offline teacher models. All probabilities are 0..1.
     struct Neural {
         bool active = false;

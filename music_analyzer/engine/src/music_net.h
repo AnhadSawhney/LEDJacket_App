@@ -1,9 +1,9 @@
 // Inference for LJMusicNet, the small causal multi-task model trained in
-// tools/music_model (see model.py there for the architecture and its outputs).
+// music_analyzer/model (see model.py there for the architecture and its outputs).
 //
 // Hand-written so the core needs no ML runtime: two causal convolutions, one GRU step
 // and a linear layer per 10 ms frame, about 0.3 MFLOP. Weights come from a .ljnet file
-// written by tools/music_model/export.py.
+// written by music_analyzer/model/export.py.
 #pragma once
 
 #include <string>
@@ -36,7 +36,7 @@ public:
     void reset();
 
     // One frame: `power` is the 2048-point power spectrum the analyzer already computed
-    // (amplitude-normalised the same way as tools/music_model/features.py).
+    // (amplitude-normalised the same way as music_analyzer/model/features.py).
     // Returns the raw outputs (logits / regressions), kNumOut values.
     const float* step(const float* power);
 

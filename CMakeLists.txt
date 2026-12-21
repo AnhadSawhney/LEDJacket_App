@@ -1,5 +1,5 @@
 # Native build for the LEDJacket shared core and its desktop tools.
-# The 2022 Android app in app/ is built by Gradle and is not part of this build.
+# The Android app in android/ is built by Gradle and is not part of this build.
 cmake_minimum_required(VERSION 3.20)
 project(LEDJacketNative LANGUAGES CXX)
 
@@ -13,8 +13,8 @@ else()
   add_compile_options(-Wall -Wextra)
 endif()
 
-add_subdirectory(core/music)
-add_subdirectory(tools/music_offline)
+add_subdirectory(music_analyzer/engine)
+add_subdirectory(music_analyzer/offline)
 if(WIN32)
-  add_subdirectory(desktop/music_viewer)
+  add_subdirectory(windows_host/music_viewer)
 endif()

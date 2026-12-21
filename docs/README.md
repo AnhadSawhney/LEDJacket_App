@@ -67,4 +67,4 @@ The key ideas:
 
 - Hardware facts come from the KiCad schematics and the parent repo README. The firmware repo's protocol documents are agent-written drafts from November 2026 and disagree with the current hardware in places (70 chains vs 80 FPGA ports, the controller MCU, the buck). Where this plan builds on them it says so, and it lists the mismatches in [document 7](07_usb_link_and_packing.md).
 - Anything marked **Open** is a decision for Anhad or a fact I could not verify. They are collected in [document 10](10_roadmap_and_risks.md).
-- The 2022 code in `app/` is left alone. It already contains the seed of this design (MediaCodec to an OpenGL surface, then a `map.bmp` lookup that reorders pixels for the LEDs), and is worth keeping as reference until the new app replaces it.
+- The 2022 code in `android/app/` is left alone. It already contains the seed of this design (MediaCodec to an OpenGL surface, then a `map.bmp` lookup that reorders pixels for the LEDs), and is worth keeping as reference until the new app replaces it.

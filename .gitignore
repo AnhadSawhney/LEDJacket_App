@@ -1,15 +1,22 @@
+# Native (CMake) build output
+/build
+
+# Android Studio project (android/)
 *.iml
 .gradle
-/local.properties
-/.idea/caches
-/.idea/libraries
-/.idea/modules.xml
-/.idea/workspace.xml
-/.idea/navEditor.xml
-/.idea/assetWizardSettings.xml
-.DS_Store
-/build
-/captures
+local.properties
+/android/.idea/caches
+/android/.idea/libraries
+/android/.idea/modules.xml
+/android/.idea/workspace.xml
+/android/.idea/navEditor.xml
+/android/.idea/assetWizardSettings.xml
+/android/build
+/android/captures
 .externalNativeBuild
 .cxx
-local.properties
+
+# Python
+__pycache__/
+
+.DS_Store

@@ -1,6 +1,6 @@
 """Input features for the small causal music model.
 
-This must match core/music/src/neural_frontend.cpp exactly. The C++ side loads the mel
+This must match music_analyzer/engine/src/neural_frontend.cpp exactly. The C++ side loads the mel
 filterbank from the model file, so only the framing, window, power scaling, log and
 gain normalisation are duplicated, and they are simple.
 

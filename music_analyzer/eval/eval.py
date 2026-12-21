@@ -32,7 +32,7 @@ REPO = os.path.abspath(os.path.join(HERE, "..", ".."))
 DATA = os.environ.get("LJ_MUSIC_DATA", os.path.abspath(os.path.join(REPO, "..", "..", "LEDJacket_music_data")))
 CACHE = os.path.join(DATA, "cache")
 ENGINE = os.environ.get("LJ_MUSIC_OFFLINE",
-                        os.path.join(REPO, "build", "native", "tools", "music_offline", "Release", "music_offline.exe"))
+                        os.path.join(REPO, "build", "native", "music_analyzer", "offline", "Release", "music_offline.exe"))
 KEYS = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
 
 
@@ -49,7 +49,7 @@ def items():
                 base = os.path.join(d, os.path.basename(d))
                 if not os.path.exists(base + ".flac"):
                     continue
-                # Same split as tools/music_model/train.py: a third is never trained on.
+                # Same split as music_analyzer/model/train.py: a third is never trained on.
                 held = int(hashlib.md5(("msx_" + row["title"]).encode()).hexdigest(), 16) % 3 == 0
                 out.append(dict(id="ms_" + row["title"], set="mshoxxdb-test" if held else "mshoxxdb-train",
                                 audio=base + ".flac",
@@ -72,7 +72,7 @@ def items():
                     it["key"] = open(p).read().strip()
             out.append(it)
     # Held-out tracks of the user's own library, labelled by the offline teachers
-    # (same split as tools/music_model/train.py: md5(id) % 10 == 0).
+    # (same split as music_analyzer/model/train.py: md5(id) % 10 == 0).
     idx = os.path.join(DATA, "teacher", "index.jsonl")
     man = os.path.join(DATA, "library", "manifest.jsonl")
     if os.path.exists(idx) and os.path.exists(man):
@@ -241,7 +241,7 @@ def make_ref(it):
             ref.update(drops=it["drops"], builds=it["builds"])
             return ref
         if it["set"] == "library-val":
-            sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "music_model"))
+            sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "model"))
             import sections as S
             T = it["teacher"]
             ld = lambda n: json.load(open(os.path.join(T, n))) if os.path.exists(os.path.join(T, n)) else None

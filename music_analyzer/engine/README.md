@@ -38,8 +38,8 @@ cmake -S . -B build/native -G "Visual Studio 17 2022" -A x64
 cmake --build build/native --config Release
 build\native\tools\music_offline\Release\music_offline.exe --selftest
 build\native\tools\music_offline\Release\music_offline.exe song.wav --csv out.csv --beats beats.txt
-build\native\desktop\music_viewer\Release\music_viewer.exe            # live: whatever the PC is playing
-build\native\desktop\music_viewer\Release\music_viewer.exe --file song.wav --start 60
+build\native\windows_host\music_viewer\Release\music_viewer.exe            # live: whatever the PC is playing
+build\native\windows_host\music_viewer\Release\music_viewer.exe --file song.wav --start 60
 ```
 
 Viewer keys: F12 saves a PNG, Space pauses, Up/Down doubles or halves the tempo, R resets.

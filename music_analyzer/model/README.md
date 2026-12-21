@@ -3,7 +3,7 @@
 A small causal network that runs inside `lj::music::Analyzer` next to the DSP, one step
 every 10 ms, with no lookahead. It is trained offline from labels made by large models
 and from human ground truth, then exported to a `.ljnet` file that the C++ core runs
-without any ML runtime (`core/music/src/music_net.cpp`).
+without any ML runtime (`music_analyzer/engine/src/music_net.cpp`).
 
 ## What it predicts (model.py `HEADS`)
 
@@ -40,7 +40,7 @@ Data lives outside the repo, in `LEDJacket_music_data` next to the `LEDJacket` f
    tracks and a third of mshoxxDB (by hash of the id).
 6. `python export.py <dir>/best.pt music.ljnet`: also writes a check file; the C++ output
    was verified to match PyTorch within 1e-4.
-7. Engine scoring: `tools/music_eval/sweep.sh <set> "tag:--model music.ljnet"`; sets
+7. Engine scoring: `music_analyzer/eval/sweep.sh <set> "tag:--model music.ljnet"`; sets
    `mshoxxdb-test`, `library-val`, `yadati` (expert drop labels), `giantsteps-*`.
 
 `features.py` must stay in step with `music_net.cpp` (mel filterbank, log, gain

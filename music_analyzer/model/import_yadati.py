@@ -3,7 +3,7 @@
 DATA/groundtruth/yadati/labels.jsonl -> DATA/model_data/yd_<id>.npz with features and
 only the structure targets (section, drop, time_to_drop) plus hype from the dataset's
 timed comments. Other heads are masked out. Tracks whose id hashes to the test third
-(md5 % 3 == 0) are skipped here and kept for tools/music_eval (set "yadati").
+(md5 % 3 == 0) are skipped here and kept for music_analyzer/eval (set "yadati").
 """
 import hashlib
 import json

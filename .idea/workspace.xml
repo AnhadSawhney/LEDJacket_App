@@ -1,0 +1,186 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project version="4">
+  <component name="AutoImportSettings">
+    <option name="autoReloadType" value="NONE" />
+  </component>
+  <component name="ChangeListManager">
+    <list default="true" id="f7a62791-df5b-4605-b40c-dd5c36c7aecd" name="Changes" comment="">
+      <change beforePath="$PROJECT_DIR$/.gitignore" beforeDir="false" afterPath="$PROJECT_DIR$/.gitignore" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/.idea/.gitignore" beforeDir="false" afterPath="$PROJECT_DIR$/android/.idea/.gitignore" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/.idea/.name" beforeDir="false" afterPath="$PROJECT_DIR$/android/.idea/.name" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/.idea/compiler.xml" beforeDir="false" afterPath="$PROJECT_DIR$/android/.idea/compiler.xml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/.idea/gradle.xml" beforeDir="false" afterPath="$PROJECT_DIR$/android/.idea/gradle.xml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/.idea/jarRepositories.xml" beforeDir="false" afterPath="$PROJECT_DIR$/android/.idea/jarRepositories.xml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/.idea/misc.xml" beforeDir="false" afterPath="$PROJECT_DIR$/android/.idea/misc.xml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/.idea/vcs.xml" beforeDir="false" afterPath="$PROJECT_DIR$/android/.idea/vcs.xml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/CMakeLists.txt" beforeDir="false" afterPath="$PROJECT_DIR$/CMakeLists.txt" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/README.md" beforeDir="false" afterPath="$PROJECT_DIR$/README.md" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/app/.gitignore" beforeDir="false" afterPath="$PROJECT_DIR$/android/app/.gitignore" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/app/build.gradle" beforeDir="false" afterPath="$PROJECT_DIR$/android/app/build.gradle" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/app/proguard-rules.pro" beforeDir="false" afterPath="$PROJECT_DIR$/android/app/proguard-rules.pro" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/app/src/androidTest/java/com/example/ledjacket/ExampleInstrumentedTest.java" beforeDir="false" afterPath="$PROJECT_DIR$/android/app/src/androidTest/java/com/example/ledjacket/ExampleInstrumentedTest.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/app/src/main/AndroidManifest.xml" beforeDir="false" afterPath="$PROJECT_DIR$/android/app/src/main/AndroidManifest.xml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/app/src/main/java/com/example/ledjacket/GridViewAdapter.java" beforeDir="false" afterPath="$PROJECT_DIR$/android/app/src/main/java/com/example/ledjacket/GridViewAdapter.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/app/src/main/java/com/example/ledjacket/ImageItem.java" beforeDir="false" afterPath="$PROJECT_DIR$/android/app/src/main/java/com/example/ledjacket/ImageItem.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/app/src/main/java/com/example/ledjacket/MainActivity.java" beforeDir="false" afterPath="$PROJECT_DIR$/android/app/src/main/java/com/example/ledjacket/MainActivity.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/app/src/main/java/com/example/ledjacket/Middleman.java" beforeDir="false" afterPath="$PROJECT_DIR$/android/app/src/main/java/com/example/ledjacket/Middleman.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/app/src/main/java/com/example/ledjacket/audio/AudioThread.java" beforeDir="false" afterPath="$PROJECT_DIR$/android/app/src/main/java/com/example/ledjacket/audio/AudioThread.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/app/src/main/java/com/example/ledjacket/audio/GrabAudio.java" beforeDir="false" afterPath="$PROJECT_DIR$/android/app/src/main/java/com/example/ledjacket/audio/GrabAudio.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/app/src/main/java/com/example/ledjacket/audio/PeakDetector.java" beforeDir="false" afterPath="$PROJECT_DIR$/android/app/src/main/java/com/example/ledjacket/audio/PeakDetector.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/app/src/main/java/com/example/ledjacket/graphs/BeatVisualizer.java" beforeDir="false" afterPath="$PROJECT_DIR$/android/app/src/main/java/com/example/ledjacket/graphs/BeatVisualizer.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/app/src/main/java/com/example/ledjacket/graphs/GraphThread.java" beforeDir="false" afterPath="$PROJECT_DIR$/android/app/src/main/java/com/example/ledjacket/graphs/GraphThread.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/app/src/main/java/com/example/ledjacket/graphs/OscVisualizer.java" beforeDir="false" afterPath="$PROJECT_DIR$/android/app/src/main/java/com/example/ledjacket/graphs/OscVisualizer.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/app/src/main/java/com/example/ledjacket/graphs/SpecVisualizer.java" beforeDir="false" afterPath="$PROJECT_DIR$/android/app/src/main/java/com/example/ledjacket/graphs/SpecVisualizer.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/app/src/main/java/com/example/ledjacket/ui/AnimationsFragment.java" beforeDir="false" afterPath="$PROJECT_DIR$/android/app/src/main/java/com/example/ledjacket/ui/AnimationsFragment.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/app/src/main/java/com/example/ledjacket/ui/SectionsPagerAdapter.java" beforeDir="false" afterPath="$PROJECT_DIR$/android/app/src/main/java/com/example/ledjacket/ui/SectionsPagerAdapter.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/app/src/main/java/com/example/ledjacket/ui/SettingsFragment.java" beforeDir="false" afterPath="$PROJECT_DIR$/android/app/src/main/java/com/example/ledjacket/ui/SettingsFragment.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/app/src/main/java/com/example/ledjacket/ui/VisualizerFragment.java" beforeDir="false" afterPath="$PROJECT_DIR$/android/app/src/main/java/com/example/ledjacket/ui/VisualizerFragment.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/app/src/main/java/com/example/ledjacket/video/BitmapView.java" beforeDir="false" afterPath="$PROJECT_DIR$/android/app/src/main/java/com/example/ledjacket/video/BitmapView.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/app/src/main/java/com/example/ledjacket/video/CodecOutputSurface.java" beforeDir="false" afterPath="$PROJECT_DIR$/android/app/src/main/java/com/example/ledjacket/video/CodecOutputSurface.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/app/src/main/java/com/example/ledjacket/video/EGLCore.java" beforeDir="false" afterPath="$PROJECT_DIR$/android/app/src/main/java/com/example/ledjacket/video/EGLCore.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/app/src/main/java/com/example/ledjacket/video/OffscreenTextureRender.java" beforeDir="false" afterPath="$PROJECT_DIR$/android/app/src/main/java/com/example/ledjacket/video/OffscreenTextureRender.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/app/src/main/java/com/example/ledjacket/video/PixelOrderProcessor.java" beforeDir="false" afterPath="$PROJECT_DIR$/android/app/src/main/java/com/example/ledjacket/video/PixelOrderProcessor.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/app/src/main/java/com/example/ledjacket/video/ShaderHelpers.java" beforeDir="false" afterPath="$PROJECT_DIR$/android/app/src/main/java/com/example/ledjacket/video/ShaderHelpers.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/app/src/main/java/com/example/ledjacket/video/VideoThread.java" beforeDir="false" afterPath="$PROJECT_DIR$/android/app/src/main/java/com/example/ledjacket/video/VideoThread.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/app/src/main/res/drawable-nodpi/grid_color_selector.xml" beforeDir="false" afterPath="$PROJECT_DIR$/android/app/src/main/res/drawable-nodpi/grid_color_selector.xml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/app/src/main/res/drawable-nodpi/ic_launcher_background.xml" beforeDir="false" afterPath="$PROJECT_DIR$/android/app/src/main/res/drawable-nodpi/ic_launcher_background.xml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/app/src/main/res/drawable-nodpi/map.bmp" beforeDir="false" afterPath="$PROJECT_DIR$/android/app/src/main/res/drawable-nodpi/map.bmp" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/app/src/main/res/drawable-nodpi/thumb.bmp" beforeDir="false" afterPath="$PROJECT_DIR$/android/app/src/main/res/drawable-nodpi/thumb.bmp" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/app/src/main/res/drawable-v24/ic_launcher_foreground.xml" beforeDir="false" afterPath="$PROJECT_DIR$/android/app/src/main/res/drawable-v24/ic_launcher_foreground.xml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/app/src/main/res/layout/activity_main.xml" beforeDir="false" afterPath="$PROJECT_DIR$/android/app/src/main/res/layout/activity_main.xml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/app/src/main/res/layout/fragment_animations.xml" beforeDir="false" afterPath="$PROJECT_DIR$/android/app/src/main/res/layout/fragment_animations.xml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/app/src/main/res/layout/fragment_settings.xml" beforeDir="false" afterPath="$PROJECT_DIR$/android/app/src/main/res/layout/fragment_settings.xml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/app/src/main/res/layout/fragment_visualizer.xml" beforeDir="false" afterPath="$PROJECT_DIR$/android/app/src/main/res/layout/fragment_visualizer.xml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/app/src/main/res/layout/grid_item_layout.xml" beforeDir="false" afterPath="$PROJECT_DIR$/android/app/src/main/res/layout/grid_item_layout.xml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml" beforeDir="false" afterPath="$PROJECT_DIR$/android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml" beforeDir="false" afterPath="$PROJECT_DIR$/android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/app/src/main/res/mipmap-hdpi/ic_launcher.png" beforeDir="false" afterPath="$PROJECT_DIR$/android/app/src/main/res/mipmap-hdpi/ic_launcher.png" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/app/src/main/res/mipmap-hdpi/ic_launcher_round.png" beforeDir="false" afterPath="$PROJECT_DIR$/android/app/src/main/res/mipmap-hdpi/ic_launcher_round.png" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/app/src/main/res/mipmap-mdpi/ic_launcher.png" beforeDir="false" afterPath="$PROJECT_DIR$/android/app/src/main/res/mipmap-mdpi/ic_launcher.png" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/app/src/main/res/mipmap-mdpi/ic_launcher_round.png" beforeDir="false" afterPath="$PROJECT_DIR$/android/app/src/main/res/mipmap-mdpi/ic_launcher_round.png" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/app/src/main/res/mipmap-xhdpi/ic_launcher.png" beforeDir="false" afterPath="$PROJECT_DIR$/android/app/src/main/res/mipmap-xhdpi/ic_launcher.png" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/app/src/main/res/mipmap-xhdpi/ic_launcher_round.png" beforeDir="false" afterPath="$PROJECT_DIR$/android/app/src/main/res/mipmap-xhdpi/ic_launcher_round.png" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/app/src/main/res/mipmap-xxhdpi/ic_launcher.png" beforeDir="false" afterPath="$PROJECT_DIR$/android/app/src/main/res/mipmap-xxhdpi/ic_launcher.png" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/app/src/main/res/mipmap-xxhdpi/ic_launcher_round.png" beforeDir="false" afterPath="$PROJECT_DIR$/android/app/src/main/res/mipmap-xxhdpi/ic_launcher_round.png" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png" beforeDir="false" afterPath="$PROJECT_DIR$/android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.png" beforeDir="false" afterPath="$PROJECT_DIR$/android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.png" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/app/src/main/res/raw/wrmmm_beeple.mp4" beforeDir="false" afterPath="$PROJECT_DIR$/android/app/src/main/res/raw/wrmmm_beeple.mp4" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/app/src/main/res/values-night/themes.xml" beforeDir="false" afterPath="$PROJECT_DIR$/android/app/src/main/res/values-night/themes.xml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/app/src/main/res/values-w820dp/dimens.xml" beforeDir="false" afterPath="$PROJECT_DIR$/android/app/src/main/res/values-w820dp/dimens.xml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/app/src/main/res/values/colors.xml" beforeDir="false" afterPath="$PROJECT_DIR$/android/app/src/main/res/values/colors.xml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/app/src/main/res/values/dimens.xml" beforeDir="false" afterPath="$PROJECT_DIR$/android/app/src/main/res/values/dimens.xml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/app/src/main/res/values/strings.xml" beforeDir="false" afterPath="$PROJECT_DIR$/android/app/src/main/res/values/strings.xml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/app/src/main/res/values/themes.xml" beforeDir="false" afterPath="$PROJECT_DIR$/android/app/src/main/res/values/themes.xml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/app/src/test/java/com/example/ledjacket/ExampleUnitTest.java" beforeDir="false" afterPath="$PROJECT_DIR$/android/app/src/test/java/com/example/ledjacket/ExampleUnitTest.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/build.gradle" beforeDir="false" afterPath="$PROJECT_DIR$/android/build.gradle" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/core/music/CMakeLists.txt" beforeDir="false" afterPath="$PROJECT_DIR$/music_analyzer/engine/CMakeLists.txt" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/core/music/README.md" beforeDir="false" afterPath="$PROJECT_DIR$/music_analyzer/engine/README.md" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/core/music/include/ledjacket/music/analyzer.h" beforeDir="false" afterPath="$PROJECT_DIR$/music_analyzer/engine/include/ledjacket/music/analyzer.h" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/core/music/include/ledjacket/music/music_state.h" beforeDir="false" afterPath="$PROJECT_DIR$/music_analyzer/engine/include/ledjacket/music/music_state.h" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/core/music/include/ledjacket/music/wav_reader.h" beforeDir="false" afterPath="$PROJECT_DIR$/music_analyzer/engine/include/ledjacket/music/wav_reader.h" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/core/music/src/analyzer.cpp" beforeDir="false" afterPath="$PROJECT_DIR$/music_analyzer/engine/src/analyzer.cpp" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/core/music/src/bar_tracker.cpp" beforeDir="false" afterPath="$PROJECT_DIR$/music_analyzer/engine/src/bar_tracker.cpp" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/core/music/src/bar_tracker.h" beforeDir="false" afterPath="$PROJECT_DIR$/music_analyzer/engine/src/bar_tracker.h" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/core/music/src/beat_tracker.cpp" beforeDir="false" afterPath="$PROJECT_DIR$/music_analyzer/engine/src/beat_tracker.cpp" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/core/music/src/beat_tracker.h" beforeDir="false" afterPath="$PROJECT_DIR$/music_analyzer/engine/src/beat_tracker.h" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/core/music/src/dsp_util.h" beforeDir="false" afterPath="$PROJECT_DIR$/music_analyzer/engine/src/dsp_util.h" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/core/music/src/fft.cpp" beforeDir="false" afterPath="$PROJECT_DIR$/music_analyzer/engine/src/fft.cpp" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/core/music/src/fft.h" beforeDir="false" afterPath="$PROJECT_DIR$/music_analyzer/engine/src/fft.h" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/core/music/src/music_net.cpp" beforeDir="false" afterPath="$PROJECT_DIR$/music_analyzer/engine/src/music_net.cpp" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/core/music/src/music_net.h" beforeDir="false" afterPath="$PROJECT_DIR$/music_analyzer/engine/src/music_net.h" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/core/music/src/wav_reader.cpp" beforeDir="false" afterPath="$PROJECT_DIR$/music_analyzer/engine/src/wav_reader.cpp" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/desktop/music_viewer/CMakeLists.txt" beforeDir="false" afterPath="$PROJECT_DIR$/windows_host/music_viewer/CMakeLists.txt" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/desktop/music_viewer/audio_sources.cpp" beforeDir="false" afterPath="$PROJECT_DIR$/windows_host/music_viewer/audio_sources.cpp" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/desktop/music_viewer/audio_sources.h" beforeDir="false" afterPath="$PROJECT_DIR$/windows_host/music_viewer/audio_sources.h" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/desktop/music_viewer/main.cpp" beforeDir="false" afterPath="$PROJECT_DIR$/windows_host/music_viewer/main.cpp" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/docs/06_jacket_config.md" beforeDir="false" afterPath="$PROJECT_DIR$/docs/06_jacket_config.md" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/docs/README.md" beforeDir="false" afterPath="$PROJECT_DIR$/docs/README.md" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/gradle.properties" beforeDir="false" afterPath="$PROJECT_DIR$/android/gradle.properties" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/gradle/wrapper/gradle-wrapper.jar" beforeDir="false" afterPath="$PROJECT_DIR$/android/gradle/wrapper/gradle-wrapper.jar" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/gradle/wrapper/gradle-wrapper.properties" beforeDir="false" afterPath="$PROJECT_DIR$/android/gradle/wrapper/gradle-wrapper.properties" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/gradlew" beforeDir="false" afterPath="$PROJECT_DIR$/android/gradlew" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/gradlew.bat" beforeDir="false" afterPath="$PROJECT_DIR$/android/gradlew.bat" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/map.bmp" beforeDir="false" afterPath="$PROJECT_DIR$/android/map_tools/map.bmp" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/mapPreview.png" beforeDir="false" afterPath="$PROJECT_DIR$/android/map_tools/mapPreview.png" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/map_generator.py" beforeDir="false" afterPath="$PROJECT_DIR$/android/map_tools/map_generator.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/map_generator_OLD.py" beforeDir="false" afterPath="$PROJECT_DIR$/android/map_tools/map_generator_OLD.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/settings.gradle" beforeDir="false" afterPath="$PROJECT_DIR$/android/settings.gradle" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/tools/music_eval/eval.py" beforeDir="false" afterPath="$PROJECT_DIR$/music_analyzer/eval/eval.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/tools/music_eval/quick.sh" beforeDir="false" afterPath="$PROJECT_DIR$/music_analyzer/eval/quick.sh" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/tools/music_eval/sweep.sh" beforeDir="false" afterPath="$PROJECT_DIR$/music_analyzer/eval/sweep.sh" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/tools/music_model/README.md" beforeDir="false" afterPath="$PROJECT_DIR$/music_analyzer/model/README.md" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/tools/music_model/build_dataset.py" beforeDir="false" afterPath="$PROJECT_DIR$/music_analyzer/model/build_dataset.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/tools/music_model/export.py" beforeDir="false" afterPath="$PROJECT_DIR$/music_analyzer/model/export.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/tools/music_model/features.py" beforeDir="false" afterPath="$PROJECT_DIR$/music_analyzer/model/features.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/tools/music_model/import_mshoxxdb.py" beforeDir="false" afterPath="$PROJECT_DIR$/music_analyzer/model/import_mshoxxdb.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/tools/music_model/import_yadati.py" beforeDir="false" afterPath="$PROJECT_DIR$/music_analyzer/model/import_yadati.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/tools/music_model/model.py" beforeDir="false" afterPath="$PROJECT_DIR$/music_analyzer/model/model.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/tools/music_model/sections.py" beforeDir="false" afterPath="$PROJECT_DIR$/music_analyzer/model/sections.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/tools/music_model/slow_dataset.py" beforeDir="false" afterPath="$PROJECT_DIR$/music_analyzer/model/slow_dataset.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/tools/music_model/slow_errors.py" beforeDir="false" afterPath="$PROJECT_DIR$/music_analyzer/model/slow_errors.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/tools/music_model/slow_repeat.py" beforeDir="false" afterPath="$PROJECT_DIR$/music_analyzer/model/slow_repeat.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/tools/music_model/slow_rule.py" beforeDir="false" afterPath="$PROJECT_DIR$/music_analyzer/model/slow_rule.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/tools/music_model/slow_train.py" beforeDir="false" afterPath="$PROJECT_DIR$/music_analyzer/model/slow_train.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/tools/music_model/train.py" beforeDir="false" afterPath="$PROJECT_DIR$/music_analyzer/model/train.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/tools/music_model/tune_sections.py" beforeDir="false" afterPath="$PROJECT_DIR$/music_analyzer/model/tune_sections.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/tools/music_model/validate_sections.py" beforeDir="false" afterPath="$PROJECT_DIR$/music_analyzer/model/validate_sections.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/tools/music_offline/CMakeLists.txt" beforeDir="false" afterPath="$PROJECT_DIR$/music_analyzer/offline/CMakeLists.txt" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/tools/music_offline/main.cpp" beforeDir="false" afterPath="$PROJECT_DIR$/music_analyzer/offline/main.cpp" afterDir="false" />
+    </list>
+    <option name="SHOW_DIALOG" value="false" />
+    <option name="HIGHLIGHT_CONFLICTS" value="true" />
+    <option name="HIGHLIGHT_NON_ACTIVE_CHANGELIST" value="false" />
+    <option name="LAST_RESOLUTION" value="IGNORE" />
+  </component>
+  <component name="ClangdSettings">
+    <option name="formatViaClangd" value="false" />
+  </component>
+  <component name="Git.Settings">
+    <option name="RECENT_GIT_ROOT_PATH" value="$PROJECT_DIR$" />
+  </component>
+  <component name="ProjectColorInfo"><![CDATA[{
+  "associatedIndex": 8,
+  "fromUser": false
+}]]></component>
+  <component name="ProjectId" id="3Nlpeg1CLWIOdpT4eNfWcweArFy" />
+  <component name="ProjectViewState">
+    <option name="hideEmptyMiddlePackages" value="true" />
+    <option name="showLibraryContents" value="true" />
+  </component>
+  <component name="PropertiesComponent"><![CDATA[{
+  "keyToString": {
+    "CidrDebugProfileConversion": "true",
+    "RunOnceActivity.ShowReadmeOnStart": "true",
+    "RunOnceActivity.cidr.known.project.marker": "true",
+    "RunOnceActivity.readMode.enableVisualFormatting": "true",
+    "android.gradle.sync.needed": "true",
+    "cf.first.check.clang-format": "false",
+    "cidr.known.project.marker": "true",
+    "git-widget-placeholder": "claude/project-thread-39w6am",
+    "kotlin-language-version-configured": "true",
+    "last_opened_file_path": "C:/Users/Anhad/Documents-Unsynced/LEDJacket/LEDJacket_App"
+  }
+}]]></component>
+  <component name="TaskManager">
+    <task active="true" id="Default" summary="Default task">
+      <changelist id="f7a62791-df5b-4605-b40c-dd5c36c7aecd" name="Changes" comment="" />
+      <created>1797831608892</created>
+      <option name="number" value="Default" />
+      <option name="presentableId" value="Default" />
+      <updated>1797831608892</updated>
+    </task>
+    <servers />
+  </component>
+  <component name="TrajectoryHostState">
+    <option name="hosts">
+      <list>
+        <HostState>
+          <option name="agentId" value="android-studio-agent-v2" />
+          <option name="conversationId" value="ef1740f4-ac2c-4bec-a4cb-e534b5f12712" />
+          <option name="hostId" value="TOOL_WINDOW" />
+          <option name="wasEmpty" value="true" />
+        </HostState>
+      </list>
+    </option>
+  </component>
+</project>

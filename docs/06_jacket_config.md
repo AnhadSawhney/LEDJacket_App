@@ -124,4 +124,4 @@ The loader rejects or warns on: two nodes in one cell, a node whose two triangle
 
 ## 6.9 Test configurations
 
-The repository should carry a few synthetic configurations so the engine can be built before any jacket exists: a single node, one 13-node chain, a small panel, and a full-scale generated jacket with about 70 chains. The 2022 app's `map_generator.py` did the same job for the old 52-LED design.
+The repository should carry a few synthetic configurations so the engine can be built before any jacket exists: a single node, one 13-node chain, a small panel, and a full-scale generated jacket with about 70 chains. The 2022 app's `android/map_tools/map_generator.py` did the same job for the old 52-LED design.
