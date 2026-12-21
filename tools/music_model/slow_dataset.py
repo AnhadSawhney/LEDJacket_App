@@ -88,6 +88,18 @@ def beat_features(x, mix_db, beats_f, bar_pos):
     return feat
 
 
+def mark(bt, period, times):
+    y = np.zeros(len(bt), np.float32)
+    for d in times:
+        j = int(np.argmin(np.abs(bt - d)))
+        if abs(bt[j] - d) < 2 * period:
+            y[j] = 1.0
+            for o in (-1, 1):
+                if 0 <= j + o < len(bt):
+                    y[j + o] = max(y[j + o], 0.5)
+    return y
+
+
 def targets(n_beats, beats_f, section, drops_s, hype):
     mid = np.clip(((beats_f[:-1] + beats_f[1:]) / 2).round().astype(int), 0, len(section) - 1)
     sec = section[mid].astype(np.int64)
@@ -107,18 +119,26 @@ def targets(n_beats, beats_f, section, drops_s, hype):
     return sec, drop, ttd, hype[mid].astype(np.float32)
 
 
-def drop_starts(section):
+def drop_starts(section, need_build=False):
+    """Starts of drop sections in a per-frame section track; need_build keeps those that follow a build."""
     s = (section == 3).astype(np.int8)
-    return (np.flatnonzero(np.diff(s, prepend=0) == 1) / FPS).tolist()
+    idx = np.flatnonzero(np.diff(s, prepend=0) == 1)
+    if need_build:
+        idx = [i for i in idx if i > 0 and (section[max(0, i - 300):i] == 2).mean() > 0.3]
+    return (np.asarray(idx) / FPS).tolist()
 
 
-def save(tid, split, feat, beats_f, sec, drop, ttd, hype, m_hype, drops_s):
+def save(tid, split, feat, beats_f, sec, drop, ttd, hype, m_hype, drops_s, entries_s=None):
+    bt = beats_f[:-1] / FPS
+    period = float(np.median(np.diff(beats_f))) / FPS
+    entry = mark(bt, period, entries_s or [])
     os.makedirs(OUT, exist_ok=True)
     tmp = os.path.join(OUT, tid + ".partial")
     with open(tmp, "wb") as fh:
         np.savez_compressed(fh, feat=feat, beat_t=(beats_f[:-1] / FPS).astype(np.float32), section=sec, drop=drop,
                             ttd=ttd, hype=hype, m_hype=np.float32(m_hype), drops_s=np.array(drops_s, np.float32),
-                            split=split)
+                            entry=entry, m_entry=np.float32(entries_s is not None),
+                            entries_s=np.array(entries_s or [], np.float32), split=split)
     os.replace(tmp, os.path.join(OUT, tid + ".npz"))
 
 
@@ -138,12 +158,13 @@ def from_model_data(path):
         for i in range(len(bf)):
             bar_pos[i] = (i - np.searchsorted(bf, df[j[i]] - 2)) % 4 if j[i] >= 0 else (i - first) % 4
     section = d["section"].astype(np.int64)
-    drops = drop_starts(section) if have.get("sections") else []
+    drops = drop_starts(section, need_build=True) if have.get("sections") else []
+    entries = drop_starts(section) if have.get("sections") else None
     feat = beat_features(x, d["aux_mix_db"], bf, bar_pos)
     sec, drop, ttd, hype = targets(len(feat), bf, section, drops, d["hype"])
     if not have.get("sections"):
         sec[:] = -100
-    save(tid, "train", feat, bf, sec, drop, ttd, hype, 1.0 if have.get("hype") else 0.0, drops)
+    save(tid, "train", feat, bf, sec, drop, ttd, hype, 1.0 if have.get("hype") else 0.0, drops, entries)
     return tid, len(feat)
 
 
@@ -174,10 +195,53 @@ def from_yadati(row):
     return tid, len(feat)
 
 
+RV = os.path.join(B.DATA, "groundtruth", "raveform")
+RV_SEC = {"intro": 1, "altintro": 1, "buildup": 2, "drop": 3, "breakdown": 4, "bridge": 4, "cooldown": 4,
+          "outro": 5, "altoutro": 5, "end": 5}
+
+
+def rv_id(seg):
+    return "rv_" + seg["id"].replace("-", "m").replace("_", "u") + "_" + str(seg["index"])
+
+
+def from_raveform(seg):
+    """Raveform: expert beat grid and sections. 'drop' there means any main high-energy section, so
+    entries = every drop-section start, drops = those that follow a build-up. Fold 0 is held out."""
+    import csv
+    import glob
+    tid = rv_id(seg)
+    au = [a for a in glob.glob(os.path.join(RV, "audio", seg["id"] + ".*")) if not a.endswith(".part")]
+    if not au:
+        return tid, "no audio"
+    mono = F.load_mono48(au[0])
+    if abs(len(mono) / F.SR - seg["duration"]) > 3.0:
+        return tid, "skip (length differs from the annotated audio by %.1f s)" % (len(mono) / F.SR - seg["duration"])
+    x = F.features(mono)
+    mix_db = B.frame_energy_db(mono)[:len(x)]
+    rows = list(csv.DictReader(open(os.path.join(RV, "raveform", "structures", "beats", seg["key"] + ".beat.csv"), encoding="utf-8")))
+    bt = np.array([float(r["time"]) for r in rows])
+    keep = bt < len(x) / FPS - 0.05
+    bf = bt[keep] * FPS
+    bar_pos = (np.array([int(float(r["downbeat"])) for r in rows])[keep] - 1) % 4
+    if len(bf) < 32:
+        return tid, "skip (too few beats)"
+    section = np.full(len(x), -100, np.int64)
+    secs = seg["sections"]
+    for sc in secs:
+        section[int(sc["start"] * FPS):int(sc["end"] * FPS)] = RV_SEC.get(sc["name"], -100)
+    section[mix_db < -55] = 0
+    entries = [sc["start"] for sc in secs if sc["name"] == "drop"]
+    drops = [sc["start"] for i, sc in enumerate(secs) if sc["name"] == "drop" and i and secs[i - 1]["name"] == "buildup"]
+    feat = beat_features(x, mix_db, bf, bar_pos)
+    sec, drop, ttd, hy = targets(len(feat), bf, section, drops, np.zeros(len(x), np.float32))
+    save(tid, "test" if seg["fold"] == 0 else "train", feat, bf, sec, drop, ttd, hy, 0.0, drops, entries)
+    return tid, len(feat)
+
+
 def _job(a):
     kind, arg = a
     try:
-        return from_model_data(arg) if kind == "md" else from_yadati(arg)
+        return {"md": from_model_data, "yd": from_yadati, "rv": from_raveform}[kind](arg)
     except Exception as e:
         return str(arg)[:60], "FAILED " + repr(e)
 
@@ -194,6 +258,12 @@ def main():
         r = json.loads(line)
         if os.path.exists(r["path"]) and not os.path.exists(os.path.join(OUT, "yd_" + str(r["id"]) + ".npz")):
             jobs.append(("yd", r))
+    sj = os.path.join(RV, "raveform", "structures", "segments.json")
+    if os.path.exists(sj):
+        done = set(os.listdir(OUT)) if os.path.exists(OUT) else set()
+        for seg in json.load(open(sj, encoding="utf-8")):
+            if rv_id(seg) + ".npz" not in done and glob.glob(os.path.join(RV, "audio", seg["id"] + ".*")):
+                jobs.append(("rv", seg))
     print(len(jobs), "tracks", flush=True)
     with Pool(5) as p:
         for tid, res in p.imap_unordered(_job, jobs):

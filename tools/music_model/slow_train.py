@@ -27,7 +27,7 @@ class SlowNet(nn.Module):
         super().__init__()
         self.inp = nn.Linear(n_in, proj)
         self.gru = nn.GRU(proj, hidden, batch_first=True)
-        self.out = nn.Linear(hidden, 6 + 1 + 1 + 1)
+        self.out = nn.Linear(hidden, 6 + 1 + 1 + 1 + 1)  # section, drop, bars-to-drop, hype, entry
 
     def forward(self, x):
         h, _ = self.gru(torch.relu(self.inp(x)))
@@ -48,7 +48,8 @@ def batch(tracks, bs, rng, max_len=1200):
     items = []
     for _ in range(bs):
         # Yadati (expert drops) and the library are sampled half and half.
-        pool = [t for t in tracks if t["id"].startswith("yd_") == (rng.random() < 0.5)] or tracks
+        src = rng.choice(("yd_", "rv_", "lib"))
+        pool = [t for t in tracks if (t["id"][:3] if t["id"][:3] in ("yd_", "rv_") else "lib") == src] or tracks
         t = rng.choice(pool)
         n = len(t["feat"])
         a = 0 if rng.random() < 0.7 or n < 200 else rng.randrange(0, n - 100)  # sometimes join mid-song
@@ -63,6 +64,8 @@ def batch(tracks, bs, rng, max_len=1200):
     m = np.zeros((bs, L), np.float32)
     md = np.zeros((bs, L), np.float32)
     mh = np.zeros((bs, L), np.float32)
+    ent = np.zeros((bs, L), np.float32)
+    me = np.zeros((bs, L), np.float32)
     for i, (t, a, b) in enumerate(items):
         n = b - a
         f = t["feat"][a:b].copy()
@@ -76,16 +79,20 @@ def batch(tracks, bs, rng, max_len=1200):
         m[i, :n] = 1
         md[i, :n] = 1.0 if (len(t["drops_s"]) or (t["section"] >= 0).any()) else 0.0
         mh[i, :n] = float(t["m_hype"])
-    return [torch.from_numpy(v) for v in (x, sec, drop, ttd, hype, m, md, mh)]
+        ent[i, :n] = t["entry"][a:b]
+        me[i, :n] = float(t["m_entry"])
+    return [torch.from_numpy(v) for v in (x, sec, drop, ttd, hype, m, md, mh, ent, me)]
 
 
-def loss_fn(y, sec, drop, ttd, hype, m, md, mh):
+def loss_fn(y, sec, drop, ttd, hype, m, md, mh, ent, me):
     l_sec = Fn.cross_entropy(y[..., :6].reshape(-1, 6), sec.reshape(-1), ignore_index=-100)
     pw = torch.tensor(40.0, device=y.device)
     l_drop = (Fn.binary_cross_entropy_with_logits(y[..., 6], drop, pos_weight=pw, reduction="none") * md).sum() / md.sum().clamp(min=1)
     l_ttd = (Fn.smooth_l1_loss(torch.sigmoid(y[..., 7]), ttd, reduction="none", beta=0.1) * md).sum() / md.sum().clamp(min=1)
     l_hype = (Fn.mse_loss(torch.sigmoid(y[..., 8]), hype.clamp(0, 1), reduction="none") * mh).sum() / mh.sum().clamp(min=1)
-    return l_sec + 2.0 * l_drop + 4.0 * l_ttd + 2.0 * l_hype, dict(sec=l_sec.item(), drop=l_drop.item(), ttd=l_ttd.item(), hype=l_hype.item())
+    l_ent = (Fn.binary_cross_entropy_with_logits(y[..., 9], ent, pos_weight=pw, reduction="none") * me).sum() / me.sum().clamp(min=1)
+    return (l_sec + 2.0 * l_drop + 4.0 * l_ttd + 2.0 * l_hype + 2.0 * l_ent,
+            dict(sec=l_sec.item(), drop=l_drop.item(), ttd=l_ttd.item(), hype=l_hype.item(), entry=l_ent.item()))
 
 
 def pick(p, t, thr, gap=8.0):
@@ -108,16 +115,16 @@ def predict(net, tracks, dev):
     return out
 
 
-def drop_scores(tracks, ys, thrs):
+def drop_scores(tracks, ys, thrs, col=6, key="drops_s"):
     import mir_eval
     res = {}
     for thr in thrs:
         v = []
         for t, y in zip(tracks, ys):
-            if not len(t["drops_s"]):
+            if not len(t[key]):
                 continue
-            est = pick(1 / (1 + np.exp(-y[:, 6])), t["beat_t"], thr)
-            v.append(mir_eval.onset.f_measure(np.asarray(t["drops_s"], float), est, window=3.0))
+            est = pick(1 / (1 + np.exp(-y[:, col])), t["beat_t"], thr)
+            v.append(mir_eval.onset.f_measure(np.asarray(t[key], float), est, window=3.0))
         res[thr] = tuple(np.mean(v, 0)) if v else (0, 0, 0)
     return res
 
@@ -173,10 +180,21 @@ def main():
             yv = predict(net, va, dev)
             sv = drop_scores(va, yv, thrs)
             thr = max(sv, key=lambda k: sv[k][0])
-            st = drop_scores(te, predict(net, te, dev), (thr,))[thr]
+            yt = predict(net, te, dev)
+            yd = [(t, y) for t, y in zip(te, yt) if t["id"].startswith("yd_")]
+            rv = [(t, y) for t, y in zip(te, yt) if t["id"].startswith("rv_")]
+            st = drop_scores([a_ for a_, _ in yd], [b_ for _, b_ in yd], (thr,))[thr]
+            rvd = drop_scores([a_ for a_, _ in rv], [b_ for _, b_ in rv], (thr,))[thr] if rv else (0, 0, 0)
+            se = drop_scores(va, yv, thrs, 9, "entries_s")
+            e_thr = max(se, key=lambda k: se[k][0])
+            rve = drop_scores([a_ for a_, _ in rv], [b_ for _, b_ in rv], (e_thr,), 9, "entries_s")[e_thr] if rv else (0, 0, 0)
+            rv_sec = round(float(section_acc([a_ for a_, _ in rv], [b_ for _, b_ in rv])), 3) if rv else 0
             rec = dict(ep=ep, train={k: round(v, 3) for k, v in agg.items()}, val_sec_acc=round(float(section_acc(va, yv)), 3),
                        val_drop_f=round(float(sv[thr][0]), 3), thr=thr,
-                       test_drop=dict(f=round(float(st[0]), 3), p=round(float(st[1]), 3), r=round(float(st[2]), 3)))
+                       test_drop=dict(f=round(float(st[0]), 3), p=round(float(st[1]), 3), r=round(float(st[2]), 3)),
+                       rv_drop=dict(f=round(float(rvd[0]), 3), p=round(float(rvd[1]), 3), r=round(float(rvd[2]), 3)),
+                       rv_entry=dict(f=round(float(rve[0]), 3), p=round(float(rve[1]), 3), r=round(float(rve[2]), 3)),
+                       rv_sec_acc=rv_sec)
             print(json.dumps(rec), flush=True)
             if sv[thr][0] > best:
                 best = sv[thr][0]
