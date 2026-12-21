@@ -28,7 +28,8 @@ OUT = os.path.join(B.DATA, "slow_data")
 FPS = B.FPS
 N_SLOT = 4
 BANDS = ((0, 10), (10, 36), (36, 64))  # low / mid / high mel ranges for the rhythm pattern
-N_FEAT = 64 + 1 + 1 + N_SLOT * len(BANDS) + 4 + 1
+N_BUILD = 12  # build-up descriptors, see beat_features
+N_FEAT = 64 + 1 + 1 + N_SLOT * len(BANDS) + 4 + 1 + N_BUILD
 
 
 def fit_grid(x):
@@ -85,6 +86,25 @@ def beat_features(x, mix_db, beats_f, bar_pos):
                 k += 1
         feat[i, k + int(bar_pos[i]) % 4] = 1.0
         feat[i, k + 4] = (60.0 * FPS / max(beats_f[i + 1] - beats_f[i], 1e-3)) / 200.0
+        # Onset counts within the beat (rolls: 4, 8, 16 hits per beat) in the mid and high bands.
+        for j, (lo, hi) in enumerate(BANDS[1:]):
+            o = flux[a:b, lo:hi].mean(1)
+            pk = (o[1:-1] > o[:-2]) & (o[1:-1] >= o[2:]) & (o[1:-1] > 0.25) if len(o) > 2 else np.zeros(0, bool)
+            feat[i, k + 5 + j] = min(pk.sum(), 8) / 8.0
+        p = np.exp(seg.mean(0) - seg.mean(0).max())
+        feat[i, k + 7] = float((p * np.arange(64)).sum() / p.sum()) / 64.0          # brightness (mel centroid)
+    k = N_FEAT - N_BUILD
+    m3 = np.stack([feat[:, lo:hi].mean(1) for lo, hi in BANDS], 1)                    # per-beat low / mid / high level
+    for j, lag in enumerate((8, 32)):                                                  # causal change over 2 and 8 bars
+        past = np.concatenate([np.repeat(m3[:1], lag, 0), m3[:-lag]])[:n] if n > lag else np.repeat(m3[:1], n, 0)
+        feat[:, k + 3 + 3 * j:k + 6 + 3 * j] = np.clip(m3 - past, -3, 3)
+    c = feat[:, k + 2]
+    feat[:, k + 9] = c - np.concatenate([np.repeat(c[:1], 8), c[:-8]])[:n] if n > 8 else 0.0   # brightness rise over 2 bars
+    oc = feat[:, k]
+    feat[:, k + 10] = oc - np.concatenate([np.repeat(oc[:1], 4), oc[:-4]])[:n] if n > 4 else 0.0  # roll speeding up
+    cs = np.cumsum(np.concatenate([[0.0], m3[:, 0]]))
+    idx = np.arange(n)
+    feat[:, k + 11] = np.clip(m3[:, 0] - (cs[idx + 1] - cs[np.maximum(idx - 63, 0)]) / np.minimum(idx + 1, 64), -3, 3)  # bass vs its 16-bar mean
     return feat
 
 
