@@ -47,6 +47,8 @@ def export():
             skipped += 1
             continue
         tid = os.path.splitext(os.path.basename(p))[0]
+        if not p.lower().endswith((".m4a", ".mp3")):
+            tid += "_" + p.rsplit(".", 1)[-1].lower()  # e.g. the WAV timing-check copies
         json.dump({"path": p, "bpm": float(np.median(bpm)), "bpm_changes": int(np.sum(np.diff(bpm) != 0)),
                    "beats": tm.round(4).tolist(), "downbeats": tm[num == 1].round(4).tolist()},
                   open(os.path.join(OUT, tid + ".json"), "w"))

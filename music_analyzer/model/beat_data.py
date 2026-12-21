@@ -4,7 +4,7 @@
   downs  float32          downbeat times (s)
   src    str              where the beats come from
 
-python beat_data.py [library] [edmcue] [msx] [raveform]
+python beat_data.py [library] [edmcue] [msx] [raveform] [more K N] [rekordbox]
 Sources (each skips the tracks eval.py holds out):
   library   the user's library: offline teacher grid (sections.grid), x from model_data
   msx       mshoxxDB: beats from the MIDI tempo map (eval.py reference), x from model_data
@@ -128,6 +128,86 @@ def do_raveform(k=0, n_workers=1):
     print("raveform", n, "constant grid", fit)
 
 
+def do_more(k=0, n_workers=1):
+    """library_more (extra tracks by the user's artists): offline Beat This!, constant grid when it fits."""
+    import soundfile as sf
+    n = fit = 0
+    files = sorted(a for a in glob.glob(os.path.join(DATA, "library_more", "audio", "*.*"))
+                   if a.endswith((".m4a", ".mp3", ".webm", ".opus")))
+    for j, a in enumerate(files):
+        if j % n_workers != k:
+            continue
+        tid = os.path.splitext(os.path.basename(a))[0]
+        o = os.path.join(OUT, "lm_" + tid + ".npz")
+        if os.path.exists(o) or os.path.exists(os.path.join(OUT, "lib_" + tid + ".npz")):
+            continue
+        try:
+            mono = F.load_mono48(a)
+        except Exception as e:
+            print("skip", tid, e)
+            continue
+        tmp = os.path.join(DATA, "cache", "lm_tmp_%d.wav" % k)
+        sf.write(tmp, mono, F.SR, subtype="PCM_16")
+        b, d = E.teacher_beats(tmp)
+        if len(b) < 16:
+            continue
+        g = constant_grid(b, d)
+        if g is not None:
+            b, d = g
+            fit += 1
+        save("lm_" + tid, F.features(mono), b, d, "beat_this grid" if g is not None else "beat_this")
+        n += 1
+        if n % 50 == 0:
+            print("more", n, "constant grid", fit, flush=True)
+    print("more", n, "constant grid", fit)
+
+
+# rekordbox's grids on our .m4a files sit 12 ms before the same beats as decoded here (onset alignment on
+# 119 library tracks: rekordbox +14 ms to the low-band onset peak, Beat This! +2, EDM-CUE DJ grids +2).
+RB_SHIFT = {"m4a": 0.012, "mp3": 0.0, "wav": 0.0}
+
+
+def do_rekordbox():
+    """Replace lib_/lm_ beats with the rekordbox grid where rekordbox and Beat This! agree on tempo and phase.
+
+    rekordbox's constant-tempo grid is tighter (onset-lag IQR 5 ms vs 10 ms) but it misreads some half-time
+    tracks (86 BPM for 140) and a few phases, so it is only taken where the two independent analyses agree.
+    The downbeat phase comes from Beat This!. Writes beat_data/rekordbox_fusion.json with every verdict.
+    """
+    sys.path.insert(0, HERE)
+    from rekordbox_grids import OUT as RB, fmeasure
+    verdict = {}
+    for g in sorted(glob.glob(os.path.join(RB, "*.json"))):
+        tid = os.path.basename(g)[:-5]
+        p = next((q for q in (os.path.join(OUT, pre + tid + ".npz") for pre in ("lib_", "lm_")) if os.path.exists(q)), None)
+        if p is None:
+            continue
+        d = dict(np.load(p))
+        if str(d["src"]).startswith("rekordbox"):
+            verdict[tid] = "already"
+            continue
+        r = json.load(open(g))
+        rb = np.array(r["beats"]) + RB_SHIFT.get(r["path"].rsplit(".", 1)[-1].lower(), 0.0)
+        bt = d["beats"].astype(float)
+        ratio = np.median(np.diff(bt)) / np.median(np.diff(rb))
+        f = fmeasure(bt, rb[(rb >= bt[0] - 0.1) & (rb <= bt[-1] + 0.1)])
+        if r["bpm_changes"] > 0 or abs(ratio - 1) > 0.03 or f < 0.9:
+            verdict[tid] = "disagree ratio %.2f F %.2f" % (ratio, f)
+            continue
+        downs = d["downs"].astype(float)
+        if len(downs):
+            idx = np.argmin(np.abs(rb[:, None] - downs[None, :]), 0)
+            ph = int(np.bincount(idx % 4, minlength=4).argmax())
+        else:
+            ph = 0
+        save(os.path.basename(p)[:-4], d["x"], rb, rb[ph::4], "rekordbox grid")
+        verdict[tid] = "rekordbox F %.3f" % f
+    json.dump(verdict, open(os.path.join(OUT, "rekordbox_fusion.json"), "w"), indent=0)
+    v = list(verdict.values())
+    print("rekordbox fusion:", sum(x.startswith("rekordbox") for x in v), "replaced,",
+          sum(x.startswith("disagree") for x in v), "disagree,", sum(x == "already" for x in v), "already")
+
+
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     what = sys.argv[1:] or ["library", "msx", "edmcue", "raveform"]
@@ -140,3 +220,8 @@ if __name__ == "__main__":
     if "raveform" in what:
         kn = [int(v) for v in what if v.isdigit()]
         do_raveform(*(kn or [0, 1]))
+    if "more" in what:
+        kn = [int(v) for v in what if v.isdigit()]
+        do_more(*(kn or [0, 1]))
+    if "rekordbox" in what:
+        do_rekordbox()
