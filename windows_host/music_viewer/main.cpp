@@ -52,10 +52,12 @@ struct Options {
     int width = 1600, height = 1000;
     std::string model;  // .ljnet; default: music.ljnet next to the exe, if present
     std::string structure;  // .ljslow; default: structure.ljslow next to the exe, if present
+    std::string beat_model; // dedicated beat .ljnet; default: beat.ljnet next to the exe, if present
 };
 
 std::string g_model_path;  // read by the analysis thread
 std::string g_structure_path;
+std::string g_beat_model_path;
 
 std::string narrow(const wchar_t* w) {
     int n = WideCharToMultiByte(CP_UTF8, 0, w, -1, nullptr, 0, nullptr, nullptr);
@@ -85,6 +87,7 @@ Options parse_options() {
         else if (a == "--exit") o.exit_after = true;
         else if (a == "--model") o.model = next();
         else if (a == "--structure") o.structure = next();
+        else if (a == "--beat-model") o.beat_model = next();
         else if (a == "--size") sscanf(next().c_str(), "%dx%d", &o.width, &o.height);
         else if (a == "--snapshot-at") {
             std::string list = next();
@@ -113,6 +116,8 @@ Options parse_options() {
         dir = dir.substr(0, dir.find_last_of(L"\\/") + 1);
         if (GetFileAttributesW((dir + L"structure.ljslow").c_str()) != INVALID_FILE_ATTRIBUTES)
             o.structure = narrow((dir + L"structure.ljslow").c_str());
+        if (o.beat_model.empty() && GetFileAttributesW((dir + L"beat.ljnet").c_str()) != INVALID_FILE_ATTRIBUTES)
+            o.beat_model = narrow((dir + L"beat.ljnet").c_str());
     }
     std::sort(o.snapshot_at.begin(), o.snapshot_at.end());
     return o;
@@ -172,9 +177,12 @@ void analysis_main(AudioSource* src, Shared* sh, std::atomic<bool>* running) {
             analyzer = std::make_unique<lj::music::Analyzer>(cfg);
             if (!g_model_path.empty()) {
                 std::string err;
-                if (!analyzer->load_model(g_model_path, err)) OutputDebugStringA(("model: " + err + "\n").c_str());
+                const bool model_ok = analyzer->load_model(g_model_path, err);
+                if (!model_ok) OutputDebugStringA(("model: " + err + "\n").c_str());
                 else if (!g_structure_path.empty() && !analyzer->load_structure_model(g_structure_path, err))
                     OutputDebugStringA(("structure model: " + err + "\n").c_str());
+                if (model_ok && !g_beat_model_path.empty() && !analyzer->load_beat_model(g_beat_model_path, err))
+                    OutputDebugStringA(("beat model: " + err + "\n").c_str());
             }
             sh->clear();
         }
@@ -961,6 +969,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
     }
     g_model_path = app.opt.model;
     g_structure_path = app.opt.structure;
+    g_beat_model_path = app.opt.beat_model;
     app.analysis = std::thread(analysis_main, app.source.get(), &app.shared, &app.running);
 
     WNDCLASSEXW wc = {sizeof wc};

@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "bar_tracker.h"
+#include "beat_agents.h"
 #include "grid_lock.h"
 #include "beat_tracker.h"
 #include "dsp_util.h"
@@ -116,6 +117,8 @@ struct Analyzer::Impl {
     detail::MusicNet beat_net;  // optional dedicated beat model (beat, downbeat)
     detail::BarTracker bar;
     detail::GridLock grid;
+    detail::BeatAgents agents;
+    int agent_bib = 0;
     uint64_t grid_beats = 0, grid_bars = 0;
     double beat_act_offset = 0.0;  // the beat model's label shift, in seconds
     double sr = 48000;
@@ -294,6 +297,7 @@ struct Analyzer::Impl {
         beat.reset();
         bar.reset();
         grid.reset();
+        agents.reset();
         grid_beats = grid_bars = 0;
         phrase_anchor_bar = 0;
         centroid_10hz.clear();
@@ -742,6 +746,12 @@ struct Analyzer::Impl {
         g.level_check = cfg.grid_level_check;
         g.level_margin = cfg.grid_level_margin;
         grid.init(1.0 / dt, g);
+        detail::BeatAgentsConfig a;
+        a.lead_s = cfg.agents_lead_s;
+        // The activation peaks ~7 ms after the beat; a beat model trained with a label shift
+        // peaks that much earlier (a few ms later than the shift itself).
+        a.delay = beat_act_offset > 0 ? 0.004 - beat_act_offset : 0.007;
+        agents.init(1.0 / dt, a);
     }
 
     void rhythm(bool present) {
@@ -767,7 +777,22 @@ struct Analyzer::Impl {
         st.downbeat_fired = b.downbeat_fired;
         st.beat_period_s = static_cast<float>(b.period_hops * dt);
         st.next_beat_time = b.period_hops > 0 ? st.time + (1.0 - b.phase) * b.period_hops * dt : 0.0;
-        if (use_bar && cfg.grid_lock) {
+        if (st.neural.active && cfg.beat_agents) {
+            const auto& g = agents.process(st.time, st.neural.beat, st.neural.kick, st.neural.downbeat);
+            if (g.locked) {
+                st.bpm = static_cast<float>(60.0 / g.period_s);
+                st.beat_phase = g.phase;
+                if (g.beat_fired) agent_bib = g.beat_in_bar;
+                st.beat_in_bar = agent_bib;
+                st.beat_fired = g.beat_fired;
+                st.downbeat_fired = g.downbeat_fired;
+                st.beat_period_s = static_cast<float>(g.period_s);
+                st.next_beat_time = g.next_beat_time;
+                st.beat_confidence = std::max(st.beat_confidence, g.confidence);
+            } else {
+                st.beat_fired = st.downbeat_fired = false;
+            }
+        } else if (use_bar && cfg.grid_lock) {
             const auto& g = grid.process(st.time, st.neural.beat, st.neural.downbeat, b.beat_fired, b.downbeat_fired);
             if (g.locked) {
                 st.bpm = static_cast<float>(60.0 / g.period_s);
@@ -875,6 +900,7 @@ void Analyzer::nudge_tempo(double factor) {
     impl_->beat.nudge_tempo(factor);
     impl_->bar.nudge_tempo(factor);
     impl_->grid.nudge_tempo(factor);
+    impl_->agents.nudge_tempo(factor);
 }
 double Analyzer::sample_rate() const { return impl_->sr; }
 int Analyzer::hop_size() const { return impl_->hop; }

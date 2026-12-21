@@ -43,6 +43,8 @@ static bool set_option(const char* kv) {
     else if (k == "nn_beat_lead_s") g_cfg.nn_beat_lead_s = v;
     else if (k == "entry_threshold") g_cfg.entry_threshold = v;
     else if (k == "grid_lock") g_cfg.grid_lock = v != 0;
+    else if (k == "beat_agents") g_cfg.beat_agents = v != 0;
+    else if (k == "agents_lead_s") g_cfg.agents_lead_s = v;
     else if (k == "kick_grid_gate") g_cfg.kick_grid_gate = v != 0;
     else if (k == "kick_offgrid_raise") g_cfg.kick_offgrid_raise = v;
     else if (k == "kick_slot_lower") g_cfg.kick_slot_lower = v;

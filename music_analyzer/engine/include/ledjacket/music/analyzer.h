@@ -36,6 +36,9 @@ struct AnalyzerConfig {
     float entry_threshold = 0.9f;     // structure net: probability that fires entry_fired
     // Tempo-locked grid (grid_lock.h) on top of the HMM: steadier phase, fractional tempo.
     bool grid_lock = true;
+    // Competing beat-grid hypotheses (beat_agents.h) instead of HMM + grid, when the model runs.
+    bool beat_agents = true;
+    float agents_lead_s = 0.004f;  // fire this much before the predicted beat (measured: offset ~0)
     float grid_lead_s = 0.016f;       // fire grid beats this much early (calibrated on eval sets)
     float grid_switch_margin = 0.0f;  // how much better the HMM's grid must fit to take over
     float grid_age_margin = 0.0f;     // ... plus this once the grid is established (64 beats)
