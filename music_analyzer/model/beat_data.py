@@ -162,9 +162,10 @@ def do_more(k=0, n_workers=1):
     print("more", n, "constant grid", fit)
 
 
-# rekordbox's grids on our .m4a files sit 12 ms before the same beats as decoded here (onset alignment on
+# rekordbox's grids sit 12 ms before the beats as labelled here (onset alignment on
 # 119 library tracks: rekordbox +14 ms to the low-band onset peak, Beat This! +2, EDM-CUE DJ grids +2).
-RB_SHIFT = {"m4a": 0.012, "mp3": 0.0, "wav": 0.0}
+# Not a decoder effect: WAV copies of 10 tracks get the same grid as the .m4a to the millisecond.
+RB_SHIFT = {"m4a": 0.012, "mp3": 0.012, "wav": 0.012}
 
 
 def do_rekordbox():
