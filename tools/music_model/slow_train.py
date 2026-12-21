@@ -23,15 +23,16 @@ DATA = os.environ.get("LJ_MUSIC_DATA", os.path.abspath(os.path.join(REPO, "..", 
 
 
 class SlowNet(nn.Module):
-    def __init__(self, n_in, hidden=128, proj=96):
+    def __init__(self, n_in, hidden=128, proj=96, p_drop=0.0):
         super().__init__()
+        self.do = nn.Dropout(p_drop)
         self.inp = nn.Linear(n_in, proj)
         self.gru = nn.GRU(proj, hidden, batch_first=True)
         self.out = nn.Linear(hidden, 6 + 1 + 1 + 1 + 1)  # section, drop, bars-to-drop, hype, entry
 
     def forward(self, x):
-        h, _ = self.gru(torch.relu(self.inp(x)))
-        return self.out(h)
+        h, _ = self.gru(self.do(torch.relu(self.inp(x))))
+        return self.out(self.do(h))
 
 
 def load(path):
@@ -71,6 +72,9 @@ def batch(tracks, bs, rng, max_len=1200):
         f = t["feat"][a:b].copy()
         f[:, :64] += rng.uniform(-0.3, 0.3)                       # level / EQ jitter
         f[:, :64] += np.linspace(rng.uniform(-0.3, 0.3), rng.uniform(-0.3, 0.3), 64, dtype=np.float32)
+        if rng.random() < 0.5:                                    # hide a random band of mel bins
+            w = rng.randrange(4, 14); b0 = rng.randrange(0, 64 - w)
+            f[:, b0:b0 + w] = f[:, :64].mean()
         x[i, :n] = f
         sec[i, :n] = t["section"][a:b]
         drop[i, :n] = t["drop"][a:b]
@@ -144,6 +148,7 @@ def main():
     ap.add_argument("--steps", type=int, default=100)
     ap.add_argument("--bs", type=int, default=16)
     ap.add_argument("--hidden", type=int, default=128)
+    ap.add_argument("--dropout", type=float, default=0.3)
     ap.add_argument("--lr", type=float, default=2e-3)
     ap.add_argument("--out", default=os.path.join(DATA, "models", "slow_v0"))
     ap.add_argument("--cpu", action="store_true", help="train on the CPU (the net is tiny)")
@@ -157,7 +162,7 @@ def main():
     dev = "cuda" if torch.cuda.is_available() and not a.cpu else "cpu"
     if a.cpu:
         torch.backends.cudnn.enabled = False
-    net = SlowNet(tr[0]["feat"].shape[1], a.hidden).to(dev)
+    net = SlowNet(tr[0]["feat"].shape[1], a.hidden, p_drop=a.dropout).to(dev)
     print("params", sum(p.numel() for p in net.parameters()), flush=True)
     opt = torch.optim.AdamW(net.parameters(), lr=a.lr, weight_decay=1e-3)
     sched = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=a.lr, total_steps=a.epochs * a.steps)
