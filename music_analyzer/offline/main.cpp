@@ -41,6 +41,7 @@ static bool set_option(const char* kv) {
     else if (k == "neural_key") g_cfg.neural_key = v != 0;
     else if (k == "bar_tempo_lambda") g_cfg.bar_tempo_lambda = v;
     else if (k == "nn_beat_lead_s") g_cfg.nn_beat_lead_s = v;
+    else if (k == "entry_threshold") g_cfg.entry_threshold = v;
     else return false;
     return true;
 }

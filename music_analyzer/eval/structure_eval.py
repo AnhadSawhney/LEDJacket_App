@@ -1,7 +1,8 @@
 """Score the engine's structure output (the slow net running live in C++, on the engine's
 own beat tracker) against Raveform expert labels on the held-out fold.
 
-python structure_eval.py <model.ljnet> <model.ljslow> [max_tracks]
+python structure_eval.py <model.ljnet> <model.ljslow> [max_tracks] [fold] [music_offline --set args...]
+Tune on fold 1, report on fold 0 (the slow net's held-out fold).
 Per track: per-beat section accuracy, and drop / energy-entry F-measure (+-3 s) of the
 engine's drop_fired / entry_fired events. Compare with slow_train.py's rv_* numbers, which
 use the expert beat grid and offline features.
@@ -26,7 +27,7 @@ EXE = os.path.join(REPO, "build", "native", "music_analyzer", "offline", "Releas
 RV = D.RV
 
 
-def one(seg, ljnet, ljslow):
+def one(seg, ljnet, ljslow, extra=()):
     import mir_eval
     import soundfile as sf
     au = [a for a in glob.glob(os.path.join(RV, "audio", seg["id"] + ".*")) if not a.endswith(".part")]
@@ -38,7 +39,7 @@ def one(seg, ljnet, ljslow):
     tmp = tempfile.mkdtemp()
     wav, out = os.path.join(tmp, "a.wav"), os.path.join(tmp, "s.csv")
     sf.write(wav, mono, F.SR, subtype="FLOAT")
-    subprocess.run([EXE, wav, "--quiet", "--model", ljnet, "--structure", ljslow, "--structure-csv", out], check=True,
+    subprocess.run([EXE, wav, "--quiet", "--model", ljnet, "--structure", ljslow, "--structure-csv", out, *extra], check=True,
                    stdout=subprocess.DEVNULL)
     r = np.genfromtxt(out, delimiter=",", names=True, usecols=range(15))
     os.remove(wav)
@@ -58,11 +59,11 @@ def one(seg, ljnet, ljslow):
     return dict(id=seg["id"], acc=acc, n=int(ok.sum()), drop=fd, entry=fe)
 
 
-def main(ljnet, ljslow, max_tracks=60):
-    segs = [s for s in json.load(open(os.path.join(RV, "raveform", "structures", "segments.json"), encoding="utf-8")) if s["fold"] == 0]
+def main(ljnet, ljslow, max_tracks=60, fold=0, *extra):
+    segs = [s for s in json.load(open(os.path.join(RV, "raveform", "structures", "segments.json"), encoding="utf-8")) if s["fold"] == int(fold)]
     segs = segs[:int(max_tracks)]
     with ThreadPoolExecutor(4) as ex:
-        res = [x for x in ex.map(lambda s: one(s, ljnet, ljslow), segs) if x]
+        res = [x for x in ex.map(lambda s: one(s, ljnet, ljslow, extra), segs) if x]
     acc = np.nansum([x["acc"] * x["n"] for x in res]) / sum(x["n"] for x in res)
     d = np.array([x["drop"] for x in res if x["drop"] is not None])
     e = np.array([x["entry"] for x in res if x["entry"] is not None])

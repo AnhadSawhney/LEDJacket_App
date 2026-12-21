@@ -106,6 +106,21 @@ def items():
                 out.append(dict(id="yd_" + re.sub(r"[^A-Za-z0-9]+", "_", str(d["id"]))[:60], set="yadati", audio=d["path"],
                                 drops=sorted(e["t"] for e in ev if e.get("type") == "drop"),
                                 builds=sorted(e["t"] for e in ev if e.get("type") in ("build", "buildup_start"))))
+    # EDM-CUE: DJ-verified rekordbox beat grids (constant tempo) for tracks found on SoundCloud.
+    # A third (md5 % 3 == 0) is held out from any training.
+    ec = os.path.join(DATA, "groundtruth", "edm_cue")
+    if os.path.exists(os.path.join(ec, "train.parquet")):
+        audio = {os.path.splitext(os.path.basename(a))[0]: a for a in glob.glob(os.path.join(ec, "audio", "*"))
+                 if not a.endswith(".part")}
+        if audio:
+            import pyarrow.parquet as pq
+            for r in (pq.read_table(os.path.join(ec, "train.parquet")).to_pylist() +
+                      pq.read_table(os.path.join(ec, "valid.parquet")).to_pylist()):
+                a = audio.get(str(r["id"]))
+                if a and r["beat_grid"]:
+                    held = int(hashlib.md5(("ec_" + str(r["id"])).encode()).hexdigest(), 16) % 3 == 0
+                    out.append(dict(id="ec_%d" % r["id"], set="edmcue-test" if held else "edmcue-train", audio=a,
+                                    grid=r["beat_grid"], duration=r["duration"]))
     for f in sorted(glob.glob(os.path.join(DATA, "extra", "*"))):
         if f.lower().endswith((".wav", ".mp3", ".flac")):
             name = os.path.splitext(os.path.basename(f))[0]
@@ -235,6 +250,43 @@ def prepare(only=None):
         print("ref", it["id"])
 
 
+def edmcue_ref(it, ref):
+    """Beats from the rekordbox grid. The SoundCloud upload can start a little earlier or
+    later than the file the DJ analysed (encoder delay, edits), so the grid is shifted by
+    up to +-60 ms to best fit the onset envelope, and tracks where it fits badly (a
+    different edit or tempo) are marked unusable."""
+    import soundfile as sf
+    g = it["grid"]
+    x, sr = sf.read(wav_path(it), dtype="float32")
+    if x.ndim > 1:
+        x = x.mean(1)
+    # Spectral-flux onset envelope at 100 Hz, sampled by interpolation.
+    w, h = 2048, sr // 100
+    frames = np.lib.stride_tricks.sliding_window_view(x, w)[::h] * np.hanning(w)
+    mag = np.log1p(100 * np.abs(np.fft.rfft(frames, axis=1)))
+    flux = np.maximum(np.diff(mag, axis=0), 0).sum(1)
+    flux = np.concatenate([[0], flux])
+    t_env = (np.arange(len(flux)) * h + w / 2) / sr
+    period = 60.0 / g["bpm"]
+    dur = len(x) / sr
+    beats0 = np.arange(g["start_pos"], dur, period)
+    best = (-1, 0.0)
+    for off in np.arange(-0.06, 0.0605, 0.002):
+        v = np.interp(beats0 + off, t_env, flux)
+        best = max(best, (float(v.mean()), off))
+    off = best[1]
+    beats = beats0 + off
+    # Fit: share of beats with an onset peak within 30 ms.
+    peaks = t_env[1:-1][(flux[1:-1] > flux[:-2]) & (flux[1:-1] >= flux[2:]) & (flux[1:-1] > np.percentile(flux, 70))]
+    near = np.abs(peaks[None, :] - beats[:, None]).min(1) < 0.03 if len(peaks) else np.zeros(len(beats), bool)
+    # Downbeats: init_beat is the bar position (1..4) of the beat at start_pos.
+    k0 = (1 - int(g.get("init_beat") or 1)) % 4
+    ref.update(bpm=float(g["bpm"]), beats=list(map(float, beats)), downbeats=list(map(float, beats[k0::4])),
+               beats_source="rekordbox grid", grid_shift_ms=off * 1000, grid_fit=float(near.mean()),
+               usable=bool(near.mean() >= 0.5))
+    return ref
+
+
 def make_ref(it):
         ref = {k: it.get(k) for k in ("bpm", "key")}
         if it["set"] == "yadati":
@@ -256,6 +308,8 @@ def make_ref(it):
             if kj and kj.get("global", {}).get("conf", 0) >= 0.4:
                 ref["key"] = kj["global"]["key"]
             return ref
+        if it["set"].startswith("edmcue"):
+            return edmcue_ref(it, ref)
         if it["set"].startswith("mshoxxdb"):
             beats, downbeats, notes, hist = midi_reference(it["midis"])
             ref.update(beats=beats, downbeats=downbeats, pc_hist=hist, beats_source="midi",
@@ -324,6 +378,8 @@ def score(only=None, verbose=False):
         if not (os.path.exists(engine_csv(it)) and os.path.exists(ref_path(it))):
             continue
         ref = json.load(open(ref_path(it)))
+        if ref.get("usable") is False:
+            continue
         d = load_engine(engine_csv(it))
         t = d["time"]
         r = dict(id=it["id"], set=it["set"])
