@@ -194,9 +194,15 @@ def main():
     pw = torch.tensor([8.0, 30.0], device=dev)
     best = -1
     t_start = time.time()
+    # Batches are built on CPU threads ahead of the GPU.
+    from concurrent.futures import ThreadPoolExecutor
+    pool = ThreadPoolExecutor(4)
+    rngs = [random.Random(100 + i) for i in range(8)]
+    pending = [pool.submit(make_batch, by_src, weights, a.bs, a.T, a.shift, rngs[i % 8]) for i in range(8)]
     for step in range(1, a.steps + 1):
         net.train()
-        x, yb, yd, m = make_batch(by_src, weights, a.bs, a.T, a.shift, rng)
+        x, yb, yd, m = pending.pop(0).result()
+        pending.append(pool.submit(make_batch, by_src, weights, a.bs, a.T, a.shift, rngs[step % 8]))
         x, yb, yd, m = x.to(dev), yb.to(dev), yd.to(dev), m.to(dev)
         out, _ = net(x)
         y = torch.stack([yb, yd], -1)

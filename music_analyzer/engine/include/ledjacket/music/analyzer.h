@@ -38,6 +38,15 @@ struct AnalyzerConfig {
     bool grid_lock = true;
     float grid_lead_s = 0.016f;       // fire grid beats this much early (calibrated on eval sets)
     float grid_switch_margin = 0.0f;  // how much better the HMM's grid must fit to take over
+    float grid_age_margin = 0.0f;     // ... plus this once the grid is established (64 beats)
+    float grid_healthy_margin = 0.0f; // ... plus this while its own beats keep finding peaks
+    bool grid_level_check = false;    // grid re-tests double / half tempo and the off-beat every bar
+    float grid_level_margin = 0.05f;
+    // Kicks gated by the grid (model kick trigger): threshold multipliers.
+    bool kick_grid_gate = true;
+    float kick_offgrid_raise = 0.6f;  // between 16th notes
+    float kick_slot_lower = 0.3f;     // in a slot where kicks keep landing
+    float kick_empty_raise = 0.2f;    // in a slot that has had none lately
 };
 
 class Analyzer {

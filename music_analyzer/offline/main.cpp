@@ -43,8 +43,16 @@ static bool set_option(const char* kv) {
     else if (k == "nn_beat_lead_s") g_cfg.nn_beat_lead_s = v;
     else if (k == "entry_threshold") g_cfg.entry_threshold = v;
     else if (k == "grid_lock") g_cfg.grid_lock = v != 0;
+    else if (k == "kick_grid_gate") g_cfg.kick_grid_gate = v != 0;
+    else if (k == "kick_offgrid_raise") g_cfg.kick_offgrid_raise = v;
+    else if (k == "kick_slot_lower") g_cfg.kick_slot_lower = v;
+    else if (k == "kick_empty_raise") g_cfg.kick_empty_raise = v;
     else if (k == "grid_lead_s") g_cfg.grid_lead_s = v;
     else if (k == "grid_switch_margin") g_cfg.grid_switch_margin = v;
+    else if (k == "grid_age_margin") g_cfg.grid_age_margin = v;
+    else if (k == "grid_level_check") g_cfg.grid_level_check = v != 0;
+    else if (k == "grid_level_margin") g_cfg.grid_level_margin = v;
+    else if (k == "grid_healthy_margin") g_cfg.grid_healthy_margin = v;
     else return false;
     return true;
 }

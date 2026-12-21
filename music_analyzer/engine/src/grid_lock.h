@@ -34,6 +34,14 @@ struct GridLockConfig {
     int relock_after = 8;         // HMM beats of disagreement before re-lock is considered
     double switch_margin = 0.0;   // the HMM grid must fit this much better to take over
     double act_offset_s = 0.0;    // the activation peaks this much before the beat (label shift)
+    double settle_beats = 64;     // beats until the grid counts as established
+    double age_margin = 0.1;      // extra fit margin for an established grid
+    double healthy_hits = 0.7;    // share of beats with a measurement that counts as healthy
+    double healthy_margin = 0.2;  // extra margin while the grid is healthy
+    bool level_check = true;      // test double / half tempo and the off-beat every bar
+    double level_span_s = 12.0;
+    double level_margin = 0.05;
+    double min_bpm = 70, max_bpm = 200;
 };
 
 struct GridOutput {
@@ -60,6 +68,7 @@ public:
 private:
     void on_hmm_beat(double t);
     void seed(double t);
+    void check_level();
     bool measure(double T, double P, double& when, double& height) const;
     double fit(double t_last, double P, double span = 8.0) const;
     float act_at(int64_t hop) const;  // activation at an absolute hop index, 0 if out of range
@@ -77,6 +86,7 @@ private:
     double c00_ = 0, c01_ = 0, c11_ = 0;
     int64_t k_ = 0, fired_k_ = -1;  // index of the next beat; last fired index
     int disagree_ = 0;
+    int level_vote_ = 0;
     int bar_offset_ = 0;            // beat index k with k % 4 == bar_offset_ is a downbeat
     int bar_vote_ = -1, bar_votes_ = 0;
     double hits_ = 0.5;             // running share of beats with a measurement

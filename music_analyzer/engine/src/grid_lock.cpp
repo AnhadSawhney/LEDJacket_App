@@ -102,6 +102,47 @@ void GridLock::seed(double t) {
     bar_vote_ = -1;
     bar_votes_ = 0;
     hits_ = 0.5;
+    level_vote_ = 0;
+}
+
+void GridLock::check_level() {
+    // Our grid against simple re-readings of itself over the last level_span seconds:
+    // double tempo, half tempo (either phase) and the off-beat. Switch on a clearly better
+    // fit seen twice in a row; the grid keeps its continuity otherwise.
+    const double last = T_;  // the beat just measured (T_ not yet advanced)
+    const double span = cfg_.level_span_s;
+    const double cur = fit(last, P_, span);
+    struct Alt { double t_last, P; int kind; };
+    const Alt alts[] = {{last, P_ / 2, 1}, {last, 2 * P_, 2}, {last - P_, 2 * P_, 3}, {last - P_ / 2, P_, 4}};
+    double best = cur + cfg_.level_margin;
+    int kind = 0;
+    Alt pick{};
+    for (const Alt& a : alts) {
+        if (60.0 / a.P < cfg_.min_bpm || 60.0 / a.P > cfg_.max_bpm) continue;
+        const double f = fit(a.t_last, a.P, span);
+        if (f > best) {
+            best = f;
+            kind = a.kind;
+            pick = a;
+        }
+    }
+    if (kind == 0) {
+        level_vote_ = 0;
+        return;
+    }
+    if (kind != level_vote_) {
+        level_vote_ = kind;
+        return;
+    }
+    level_vote_ = 0;
+    // Re-anchor: the next beat after `last` on the chosen grid.
+    T_ = pick.t_last;
+    P_ = pick.P;
+    c00_ = std::max(c00_, 0.01 * 0.01);
+    c11_ = std::max(c11_, (0.003 * P_) * (0.003 * P_));
+    c01_ = 0;
+    bar_vote_ = -1;
+    bar_votes_ = 0;
 }
 
 void GridLock::on_hmm_beat(double t) {
@@ -130,8 +171,13 @@ void GridLock::on_hmm_beat(double t) {
     else
         disagree_ = std::max(0, disagree_ - 1);
     if (disagree_ >= cfg_.relock_after) {
+        // The longer the grid has held with good hits, the more the HMM must prove.
+        // A grid whose own beats keep finding peaks yields only to a clearly better fit.
         const double mine = fit(T_ - P_, P_), theirs = fit(hmm_beats_.back(), P);
-        if (theirs > mine + cfg_.switch_margin) {
+        const double age = std::min(1.0, double(k_) / cfg_.settle_beats);
+        double margin = cfg_.switch_margin + cfg_.age_margin * age;
+        if (hits_ > cfg_.healthy_hits) margin += cfg_.healthy_margin * age;
+        if (theirs > mine + margin) {
             seed(t);
         } else {
             disagree_ = 0;
@@ -183,6 +229,7 @@ const GridOutput& GridLock::process(double t, float p_beat, float p_down, bool h
             }
         }
         hits_ += 0.05 * ((m ? 1.0 : 0.0) - hits_);
+        if (cfg_.level_check && k_ % 4 == 3) check_level();
         // Predict the next beat: T += P.
         T_ += P_;
         const double n00 = c00_ + 2 * c01_ + c11_ + cfg_.q_phase_s * cfg_.q_phase_s;

@@ -257,6 +257,8 @@ struct Analyzer::Impl {
         slow_beat_start = 0;
         st.neural = MusicState::Neural{};
         nn_trig = {};
+        kick_slot = {};
+        kick_last_bar_slot = -1;
         key_acc = {};
         std::fill(ring.begin(), ring.end(), 0.f);
         write_pos = 0;
@@ -392,8 +394,8 @@ struct Analyzer::Impl {
     };
     std::array<NeuralTrigger, 3> nn_trig{};
     std::array<float, 24> key_acc{};
-    void neural_trigger(NeuralTrigger& t, OnsetChannel& ch, float p, float min_gap) {
-        const float thr = cfg.nn_onset_threshold;
+    void neural_trigger(NeuralTrigger& t, OnsetChannel& ch, float p, float min_gap, float thr_scale = 1.f) {
+        const float thr = cfg.nn_onset_threshold * thr_scale;
         ++t.since;
         bool fire = t.armed && p >= thr && t.since * dt >= min_gap;
         if (fire) {
@@ -410,6 +412,41 @@ struct Analyzer::Impl {
         if (ch.fired) --ch.count;  // replace the DSP decision
         ch.fired = fire;
         if (fire) ++ch.count;
+    }
+
+    // Kicks gated by the beat grid. With the grid locked, the position in the bar is known
+    // to a 16th note. Each of the 16 slots keeps a running rate of kicks seen there, so a
+    // repeating pattern (four-on-the-floor, a DnB two-step) is learned within a few bars.
+    // The kick threshold is lowered in slots where kicks keep landing and raised off the
+    // 16th grid and in slots that never have one.
+    std::array<float, 16> kick_slot{};
+    int kick_last_bar_slot = -1;
+    double grid_pos16() const {
+        // Position in 16ths within the bar at this hop, from last hop's grid.
+        if (!(st.beat_period_s > 0) || st.beat_confidence < 0.3f) return -1;
+        double ph = st.beat_phase + dt / st.beat_period_s;
+        return std::fmod((st.beat_in_bar + ph) * 4.0, 16.0);
+    }
+    float kick_gate() {
+        if (!cfg.kick_grid_gate) return 1.f;
+        const double pos = grid_pos16();
+        if (pos < 0) return 1.f;
+        const int slot = static_cast<int>(std::lround(pos)) % 16;
+        // Once per slot: decay the slot's rate as we pass it (it is raised again on a kick).
+        if (slot != kick_last_bar_slot) {
+            kick_last_bar_slot = slot;
+            kick_slot[slot] *= 0.85f;
+        }
+        const double off = std::abs(pos - std::round(pos));  // 0 .. 0.5 of a 16th
+        const float offgrid = static_cast<float>(std::clamp((off - 0.2) / 0.2, 0.0, 1.0));
+        const float rate = std::clamp(kick_slot[slot] / 0.6f, 0.f, 1.f);  // ~1 after several bars of kicks
+        return std::clamp(1.f + cfg.kick_offgrid_raise * offgrid - cfg.kick_slot_lower * rate +
+                              cfg.kick_empty_raise * (1.f - rate), 0.4f, 2.f);
+    }
+    void kick_learn() {
+        const double pos = grid_pos16();
+        if (pos < 0) return;
+        kick_slot[static_cast<int>(std::lround(pos)) % 16] += 0.15f;
     }
 
     // Slow structure net: one step per beat on the fast net's mel frames.
@@ -612,7 +649,8 @@ struct Analyzer::Impl {
         run(pick_snare, st.snare, snare);
         run(pick_hat, st.hat, hat);
         if (net.loaded() && cfg.neural_drums) {
-            neural_trigger(nn_trig[0], st.kick, st.neural.kick, 0.06f);
+            neural_trigger(nn_trig[0], st.kick, st.neural.kick, 0.06f, kick_gate());
+            if (st.kick.fired) kick_learn();
             neural_trigger(nn_trig[1], st.snare, st.neural.snare, 0.06f);
             neural_trigger(nn_trig[2], st.hat, st.neural.hat, 0.04f);
         }
@@ -699,6 +737,10 @@ struct Analyzer::Impl {
         g.lead_s = cfg.grid_lead_s;
         g.switch_margin = cfg.grid_switch_margin;
         g.act_offset_s = beat_act_offset;
+        g.age_margin = cfg.grid_age_margin;
+        g.healthy_margin = cfg.grid_healthy_margin;
+        g.level_check = cfg.grid_level_check;
+        g.level_margin = cfg.grid_level_margin;
         grid.init(1.0 / dt, g);
     }
 
