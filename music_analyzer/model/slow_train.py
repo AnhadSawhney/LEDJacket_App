@@ -22,6 +22,9 @@ REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 DATA = os.environ.get("LJ_MUSIC_DATA", os.path.abspath(os.path.join(REPO, "..", "..", "LEDJacket_music_data")))
 
 
+LIB_W = 0.3  # weight of the library's rule-made section/drop labels
+
+
 class SlowNet(nn.Module):
     def __init__(self, n_in, hidden=128, proj=96, p_drop=0.0):
         super().__init__()
@@ -82,6 +85,8 @@ def batch(tracks, bs, rng, max_len=1200):
         hype[i, :n] = t["hype"][a:b]
         m[i, :n] = 1
         md[i, :n] = 1.0 if (len(t["drops_s"]) or (t["section"] >= 0).any()) else 0.0
+        if t["id"][:3] not in ("yd_", "rv_"):
+            md[i, :n] *= LIB_W                                    # rule-made labels count less than expert ones
         mh[i, :n] = float(t["m_hype"])
         ent[i, :n] = t["entry"][a:b]
         me[i, :n] = float(t["m_entry"])

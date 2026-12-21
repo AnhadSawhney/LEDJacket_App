@@ -19,6 +19,7 @@
 #include "dsp_util.h"
 #include "fft.h"
 #include "music_net.h"
+#include "slow_net.h"
 
 namespace lj::music {
 
@@ -159,6 +160,8 @@ struct Analyzer::Impl {
     int key_countdown = 0;
 
     // Rhythm. In dance music the kick marks the beat, so it dominates the beat envelope.
+    SlowNet slow;
+    double last_slow_drop = -1e9, last_slow_entry = -1e9, slow_beat_start = 0;
     BeatTracker beat;
     float beat_odf_full = 0.5f, beat_odf_kick = 1.0f;
     uint64_t phrase_anchor_bar = 0;
@@ -242,6 +245,9 @@ struct Analyzer::Impl {
 
     void reset() {
         if (net.loaded()) net.reset();
+        if (slow.loaded()) slow.reset();
+        last_slow_drop = last_slow_entry = -1e9;
+        slow_beat_start = 0;
         st.neural = MusicState::Neural{};
         nn_trig = {};
         key_acc = {};
@@ -364,6 +370,7 @@ struct Analyzer::Impl {
         onsets(present);
         harmony(present);
         rhythm(present);
+        if (net.loaded() && slow.loaded()) slow_structure();
         structure(present);
     }
 
@@ -394,6 +401,48 @@ struct Analyzer::Impl {
         if (ch.fired) --ch.count;  // replace the DSP decision
         ch.fired = fire;
         if (fire) ++ch.count;
+    }
+
+    // Slow structure net: one step per beat on the fast net's mel frames.
+    void slow_structure() {
+        auto& s = st.structure;
+        s.active = true;
+        s.updated = s.drop_fired = s.entry_fired = false;
+        if (st.beat_fired && slow.beat(st.beat_in_bar)) {
+            const float* o = slow.outputs();
+            auto sig = [](float x) { return 1.f / (1.f + std::exp(-x)); };
+            s.updated = true;
+            s.beat_time = slow_beat_start;
+            float mx = o[0], sum = 0;
+            for (int i = 1; i < 6; ++i) mx = std::max(mx, o[i]);
+            for (int i = 0; i < 6; ++i) sum += s.section_prob[i] = std::exp(o[i] - mx);
+            s.section = 0;
+            for (int i = 0; i < 6; ++i) {
+                s.section_prob[i] /= sum;
+                if (s.section_prob[i] > s.section_prob[s.section]) s.section = i;
+            }
+            s.drop = sig(o[SlowNet::kDrop]);
+            s.entry = sig(o[SlowNet::kEntry]);
+            s.bars_to_drop = 16.f * sig(o[SlowNet::kBarsToDrop]);
+            s.hype = sig(o[SlowNet::kHype]);
+            if (s.drop >= slow.drop_threshold() && st.time - last_slow_drop > 8.0) {
+                s.drop_fired = true;
+                last_slow_drop = st.time;
+            }
+            if (s.entry >= cfg.entry_threshold && st.time - last_slow_entry > 8.0) {
+                s.entry_fired = true;
+                last_slow_entry = st.time;
+            }
+        }
+        if (st.beat_fired) slow_beat_start = st.time;
+        // Level of the 2048 samples this frame covers (build_dataset.frame_energy_db).
+        const size_t mask = ring.size() - 1;
+        double ms = 0;
+        for (int i = 0; i < kFftMid; ++i) {
+            float v = ring[(write_pos - kFftMid + i) & mask];
+            ms += double(v) * v;
+        }
+        slow.frame(net.features(), static_cast<float>(10.0 * std::log10(ms / kFftMid + 1e-10)));
     }
 
     void neural() {
@@ -753,6 +802,14 @@ bool Analyzer::load_model(const std::string& path, std::string& error) {
     if (!impl_->net.load(path, error)) return false;
     impl_->net.configure(impl_->sr, kFftMid, impl_->dt);
     impl_->beat.set_lead(impl_->cfg.nn_beat_lead_s);
+    return true;
+}
+const float* Analyzer::structure_features() const {
+    return impl_->slow.loaded() ? impl_->slow.features() : nullptr;
+}
+bool Analyzer::load_structure_model(const std::string& path, std::string& error) {
+    if (!impl_->slow.load(path, error)) return false;
+    impl_->slow.reset();
     return true;
 }
 

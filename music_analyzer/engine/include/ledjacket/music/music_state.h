@@ -21,7 +21,7 @@
 
 namespace lj::music {
 
-constexpr uint32_t kMusicStateVersion = 1;
+constexpr uint32_t kMusicStateVersion = 2;
 
 // Log-spaced bands of the mix.
 enum Band : int {
@@ -141,6 +141,23 @@ struct MusicState {
         bool key_minor = false;
         float key_conf = 0.f;     // softmax probability of that key
     } neural;
+
+    // Song structure from the slow (per-beat) network, when one is loaded. Updated once
+    // per beat, at the end of the beat it describes (about one beat after it started):
+    // `beat_time` is when that beat started.
+    struct Structure {
+        bool active = false;
+        bool updated = false;                      // a new beat was processed this hop
+        double beat_time = 0.0;
+        std::array<float, 6> section_prob{};       // silence, intro, build, drop, break, outro
+        int section = 0;
+        float drop = 0.f;                          // probability the beat starts a drop (after a build-up)
+        float entry = 0.f;                         // probability it starts a main high-energy section
+        float bars_to_drop = 16.f;                 // predicted bars until the next drop (16 = none soon)
+        float hype = 0.f;                          // predicted listener excitement 0..1
+        bool drop_fired = false;                   // drop passed its threshold this hop
+        bool entry_fired = false;
+    } structure;
 };
 
 }  // namespace lj::music

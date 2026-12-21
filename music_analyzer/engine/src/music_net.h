@@ -40,6 +40,9 @@ public:
     // Returns the raw outputs (logits / regressions), kNumOut values.
     const float* step(const float* power);
 
+    // The gain-normalised log-mel frame the last step() fed to the network (n_mel values).
+    const float* features() const { return last_x_; }
+
 private:
     bool loaded_ = false;
     int n_mel_ = 64, channels_ = 96, hidden_ = 128, n_out_ = kNumOut;
@@ -63,6 +66,7 @@ private:
     std::vector<float> y1_hist_;  // last (k2-1)*d2+1 conv1 outputs (ring)
     int x_pos_ = 0, y1_pos_ = 0;
     std::vector<float> h_, gi_, gh_, y2_, out_, mel_;
+    const float* last_x_ = nullptr;
 };
 
 }  // namespace lj::music::detail

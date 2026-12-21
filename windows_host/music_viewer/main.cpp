@@ -51,9 +51,11 @@ struct Options {
     bool exit_after = false;
     int width = 1600, height = 1000;
     std::string model;  // .ljnet; default: music.ljnet next to the exe, if present
+    std::string structure;  // .ljslow; default: structure.ljslow next to the exe, if present
 };
 
 std::string g_model_path;  // read by the analysis thread
+std::string g_structure_path;
 
 std::string narrow(const wchar_t* w) {
     int n = WideCharToMultiByte(CP_UTF8, 0, w, -1, nullptr, 0, nullptr, nullptr);
@@ -82,6 +84,7 @@ Options parse_options() {
         else if (a == "--snapshot") o.snapshot = next();
         else if (a == "--exit") o.exit_after = true;
         else if (a == "--model") o.model = next();
+        else if (a == "--structure") o.structure = next();
         else if (a == "--size") sscanf(next().c_str(), "%dx%d", &o.width, &o.height);
         else if (a == "--snapshot-at") {
             std::string list = next();
@@ -102,6 +105,14 @@ Options parse_options() {
         dir = dir.substr(0, dir.find_last_of(L"\\/") + 1);
         std::string cand = narrow((dir + L"music.ljnet").c_str());
         if (GetFileAttributesW((dir + L"music.ljnet").c_str()) != INVALID_FILE_ATTRIBUTES) o.model = cand;
+    }
+    if (o.structure.empty()) {
+        wchar_t exe[MAX_PATH];
+        GetModuleFileNameW(nullptr, exe, MAX_PATH);
+        std::wstring dir(exe);
+        dir = dir.substr(0, dir.find_last_of(L"\\/") + 1);
+        if (GetFileAttributesW((dir + L"structure.ljslow").c_str()) != INVALID_FILE_ATTRIBUTES)
+            o.structure = narrow((dir + L"structure.ljslow").c_str());
     }
     std::sort(o.snapshot_at.begin(), o.snapshot_at.end());
     return o;
@@ -162,6 +173,8 @@ void analysis_main(AudioSource* src, Shared* sh, std::atomic<bool>* running) {
             if (!g_model_path.empty()) {
                 std::string err;
                 if (!analyzer->load_model(g_model_path, err)) OutputDebugStringA(("model: " + err + "\n").c_str());
+                else if (!g_structure_path.empty() && !analyzer->load_structure_model(g_structure_path, err))
+                    OutputDebugStringA(("structure model: " + err + "\n").c_str());
             }
             sh->clear();
         }
@@ -653,17 +666,33 @@ void draw_frame(Painter& p, float W, float H, const Frame& fr) {
         for (size_t i = 1; i < st.size(); ++i) {
             float x0 = a.x(st[i - 1].time), x1 = a.x(st[i].time);
             if (x1 < pl.left || x0 > pl.right) continue;
-            p.fill({std::max(x0, pl.left), band_top, std::min(x1 + 0.5f, pl.right), pl.bottom}, kSec[st[i].neural.section], 0.9f);
+            const int sec = st[i].structure.active ? st[i].structure.section : st[i].neural.section;
+            p.fill({std::max(x0, pl.left), band_top, std::min(x1 + 0.5f, pl.right), pl.bottom}, kSec[sec], 0.9f);
         }
         D2D1_RECT_F up = {pl.left, pl.top, pl.right, band_top - 2};
         static const uint32_t kStem[4] = {0xff8a3d, 0xe5484d, 0x3ddc97, 0x4f8cff};
         for (int k = 0; k < 4; ++k)
             p.polyline(series(a, up, st, [k](const MusicState& m) { return m.neural.stem_level[k]; }), kStem[k], 0.8f, 1.1f);
-        p.polyline(series(a, up, st, [](const MusicState& m) { return std::min(1.f, m.neural.hype); }), 0xffffff, 0.95f, 1.8f,
-                   up.bottom, 0.10f);
-        p.polyline(series(a, up, st, [](const MusicState& m) { return 1.f - m.neural.time_to_drop / 32.f; }), 0xffc53d, 0.9f,
-                   1.4f);
-        event_ticks(p, a, up.top, up.bottom, st, [](const MusicState& m) { return m.neural.drop > 0.5f; }, 0xe5484d, 1.f, 2.f);
+        const bool slow = st.back().structure.active;
+        p.polyline(series(a, up, st, [](const MusicState& m) {
+                       return std::min(1.f, m.structure.active ? m.structure.hype : m.neural.hype);
+                   }), 0xffffff, 0.95f, 1.8f, up.bottom, 0.10f);
+        p.polyline(series(a, up, st, [](const MusicState& m) {
+                       return m.structure.active ? 1.f - m.structure.bars_to_drop / 16.f : 1.f - m.neural.time_to_drop / 32.f;
+                   }), 0xffc53d, 0.9f, 1.4f);
+        if (slow) {
+            // Structure-net events, drawn at the start of the beat they belong to.
+            for (const auto& m : st) {
+                if (!m.structure.drop_fired && !m.structure.entry_fired) continue;
+                float xx = a.x(m.structure.beat_time);
+                if (xx < up.left || xx > up.right) continue;
+                const bool drop = m.structure.drop_fired;
+                p.line(xx, up.top, xx, up.bottom, drop ? 0xe5484d : 0x29c5c9, 1.f, drop ? 2.5f : 1.5f);
+                p.text(drop ? L"DROP" : L"ENTRY", F.tiny, {xx + 4, up.top + 2, xx + 60, up.top + 16}, drop ? 0xe5484d : 0x29c5c9);
+            }
+        } else {
+            event_ticks(p, a, up.top, up.bottom, st, [](const MusicState& m) { return m.neural.drop > 0.5f; }, 0xe5484d, 1.f, 2.f);
+        }
         legend(p, lr[6], 0, L"drums", kStem[0]);
         legend(p, lr[6], 1, L"bass", kStem[1]);
         legend(p, lr[6], 2, L"vocals", kStem[2]);
@@ -931,6 +960,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
         return 1;
     }
     g_model_path = app.opt.model;
+    g_structure_path = app.opt.structure;
     app.analysis = std::thread(analysis_main, app.source.get(), &app.shared, &app.running);
 
     WNDCLASSEXW wc = {sizeof wc};

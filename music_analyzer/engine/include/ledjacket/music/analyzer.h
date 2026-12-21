@@ -33,6 +33,7 @@ struct AnalyzerConfig {
     float nn_onset_threshold = 0.5f;  // probability that fires a drum hit
     float beat_lead_s = 0.020f;       // beat output lead with the DSP onset envelope
     float nn_beat_lead_s = 0.0f;      // ... and with a model loaded
+    float entry_threshold = 0.5f;     // structure net: probability that fires entry_fired
 };
 
 class Analyzer {
@@ -62,6 +63,15 @@ public:
     // one the DSP analysis runs alone and state().neural.active stays false. Allocates;
     // call before streaming starts. Returns false and sets `error` on failure.
     bool load_model(const std::string& path, std::string& error);
+
+    // Load the slow structure model (.ljslow from music_analyzer/model/export_slow.py).
+    // Needs the fast model too (it reads the fast model's mel frames). Fills
+    // state().structure once per beat.
+    bool load_structure_model(const std::string& path, std::string& error);
+
+    // The feature row the structure model saw on its last step (95 values), or nullptr.
+    // For checking the C++ features against music_analyzer/model/slow_dataset.py.
+    const float* structure_features() const;
 
     double sample_rate() const;
     int hop_size() const;

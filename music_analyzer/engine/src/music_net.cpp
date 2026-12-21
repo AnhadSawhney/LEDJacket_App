@@ -181,6 +181,7 @@ const float* MusicNet::step(const float* power) {
     }
     float* xcur = &x_hist_[static_cast<size_t>(x_pos_) * M];
     for (int i = 0; i < M; ++i) xcur[i] = std::clamp(mel_[i] - gain_, -20.f, 20.f);
+    last_x_ = xcur;
 
     // Conv 1: k1 taps over the last k1 frames. Tap j (0..k1-1) sees frame t-(k1-1-j).
     const int y1_len = (k2_ - 1) * d2_ + 1;

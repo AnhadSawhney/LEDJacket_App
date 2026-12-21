@@ -1,6 +1,7 @@
 // music_offline: run the analyzer over a WAV file as fast as possible.
 //
-//   music_offline <file.wav> [--csv out.csv] [--beats beats.txt]
+//   music_offline <file.wav> [--csv out.csv] [--beats beats.txt] [--model m.ljnet]
+//                 [--structure s.ljslow [--structure-csv beats.csv]]
 //   music_offline --selftest
 //
 // Prints a summary every 10 s of audio (tempo, confidence, key, onset counts) and the
@@ -44,7 +45,8 @@ static bool set_option(const char* kv) {
     return true;
 }
 
-static int run(const WavData& wav, const char* csv_path, const char* beats_path, bool quiet, const char* model) {
+static int run(const WavData& wav, const char* csv_path, const char* beats_path, bool quiet, const char* model,
+               const char* structure, const char* structure_csv) {
     AnalyzerConfig cfg = g_cfg;
     cfg.sample_rate = wav.sample_rate;
     Analyzer analyzer(cfg);
@@ -55,6 +57,22 @@ static int run(const WavData& wav, const char* csv_path, const char* beats_path,
             return 1;
         }
     }
+    if (structure) {
+        std::string err;
+        if (!model || !analyzer.load_structure_model(structure, err)) {
+            std::fprintf(stderr, "structure model: %s\n", model ? err.c_str() : "needs --model too");
+            return 1;
+        }
+    }
+    // One row per processed beat: when it started, the outputs, then the 95 input features.
+    FILE* scsv = structure_csv ? std::fopen(structure_csv, "w") : nullptr;
+    if (scsv) {
+        std::fprintf(scsv, "beat_time,time,section,p_silence,p_intro,p_build,p_drop,p_break,p_outro,drop,entry,bars_to_drop,hype,drop_fired,entry_fired");
+        for (int i = 0; i < 95; ++i) std::fprintf(scsv, ",f%d", i);
+        std::fputc('\n', scsv);
+    }
+    static const char* kSecName[6] = {"silence", "intro", "build", "drop", "break", "outro"};
+    int last_section = -1;
 
     FILE* csv = csv_path ? std::fopen(csv_path, "w") : nullptr;
     FILE* beats = beats_path ? std::fopen(beats_path, "w") : nullptr;
@@ -95,6 +113,22 @@ static int run(const WavData& wav, const char* csv_path, const char* beats_path,
             std::fputc('\n', csv);
         }
         if (beats && s.beat_fired) std::fprintf(beats, "%.3f %d\n", s.time, s.beat_in_bar);
+        if (s.structure.updated) {
+            const auto& g = s.structure;
+            if (scsv) {
+                std::fprintf(scsv, "%.3f,%.3f,%d", g.beat_time, s.time, g.section);
+                for (float v : g.section_prob) std::fprintf(scsv, ",%.4f", v);
+                std::fprintf(scsv, ",%.4f,%.4f,%.3f,%.4f,%d,%d", g.drop, g.entry, g.bars_to_drop, g.hype, g.drop_fired,
+                             g.entry_fired);
+                if (const float* f = analyzer.structure_features())
+                    for (int i = 0; i < 95; ++i) std::fprintf(scsv, ",%.6g", f[i]);
+                std::fputc('\n', scsv);
+            }
+            if (!quiet && g.section != last_section)
+                std::printf("  %7.2f s  section -> %s (%.2f)\n", g.beat_time, kSecName[g.section], g.section_prob[g.section]);
+            last_section = g.section;
+            if (!quiet && g.drop_fired) std::printf("  %7.2f s  DROP (structure net, p %.2f)\n", g.beat_time, g.drop);
+        }
         if (s.release_fired && !quiet) std::printf("  %7.2f s  RELEASE (drop) size %.2f\n", s.time, s.release);
         kicks += s.kick.fired;
         snares += s.snare.fired;
@@ -128,6 +162,7 @@ static int run(const WavData& wav, const char* csv_path, const char* beats_path,
                 static_cast<unsigned long long>(beat_count));
     if (csv) std::fclose(csv);
     if (beats) std::fclose(beats);
+    if (scsv) std::fclose(scsv);
     return 0;
 }
 
@@ -175,6 +210,7 @@ int main(int argc, char** argv) {
     if (argc >= 2 && !std::strcmp(argv[1], "--selftest")) return selftest();
     if (argc < 2) {
         std::fprintf(stderr, "usage: music_offline <file.wav> [--csv out.csv] [--beats beats.txt] [--quiet] [--model m.ljnet]\n"
+                             "                     [--structure s.ljslow] [--structure-csv beats.csv]\n"
                              "       music_offline --selftest\n");
         return 2;
     }
@@ -182,11 +218,15 @@ int main(int argc, char** argv) {
     const char* beats = nullptr;
     bool quiet = false;
     const char* model = nullptr;
+    const char* structure = nullptr;
+    const char* structure_csv = nullptr;
     for (int i = 2; i < argc; ++i) {
         if (!std::strcmp(argv[i], "--csv") && i + 1 < argc) csv = argv[++i];
         else if (!std::strcmp(argv[i], "--beats") && i + 1 < argc) beats = argv[++i];
         else if (!std::strcmp(argv[i], "--quiet")) quiet = true;
         else if (!std::strcmp(argv[i], "--model") && i + 1 < argc) model = argv[++i];
+        else if (!std::strcmp(argv[i], "--structure") && i + 1 < argc) structure = argv[++i];
+        else if (!std::strcmp(argv[i], "--structure-csv") && i + 1 < argc) structure_csv = argv[++i];
         else if (!std::strcmp(argv[i], "--set") && i + 1 < argc) {
             if (!set_option(argv[++i])) {
                 std::fprintf(stderr, "unknown option %s\n", argv[i]);
@@ -202,5 +242,5 @@ int main(int argc, char** argv) {
     }
     std::printf("%s: %d Hz, %d ch, %.1f s\n", argv[1], wav.sample_rate, wav.channels,
                 double(wav.frames()) / wav.sample_rate);
-    return run(wav, csv, beats, quiet, model);
+    return run(wav, csv, beats, quiet, model, structure, structure_csv);
 }
