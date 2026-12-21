@@ -30,13 +30,17 @@ sys.path.insert(0, HERE)
 
 class GridLock:
     def __init__(self, fr=100.0, lead=0.0, acf_win=6.0, min_bpm=95.0, max_bpm=190.0, r_ms=12.0, q_phase_ms=1.5,
-                 q_period=2e-4, gate=3.5, win=0.2, miss_relock=4, min_peak=0.25):
+                 q_period=2e-4, gate=3.5, win=0.2, miss_relock=4, min_peak=0.25, relock_after=8, switch_margin=0.05):
         self.fr, self.lead = fr, lead
         self.acf_n = int(acf_win * fr)
         self.min_lag, self.max_lag = 60.0 * fr / max_bpm, 60.0 * fr / min_bpm
         self.r = r_ms / 1000.0
         self.q = np.diag([(q_phase_ms / 1000.0) ** 2, q_period ** 2])
-        self.gate, self.win, self.miss_relock, self.min_peak = gate, win, miss_relock, min_peak
+        self.gate, self.win, self.miss_relock, self.min_peak = gate, win, int(miss_relock), min_peak
+        self.relock_after = int(relock_after)
+        self.switch_margin = switch_margin
+        self.hmm_beats = []
+        self.disagree = 0
         self.hist = []
         self.dhist = []
         self.locked = False
@@ -100,7 +104,69 @@ class GridLock:
         self.slots[:] = 0
 
     # -- tracking
-    def step(self, beat, down):
+    def fit(self, t_last, P, span=8.0):
+        """How well a grid explains the recent beat activation: the mean peak activation at
+        its beats minus that halfway between them. A half-tempo grid scores low because
+        the beats it skips sit at its midpoints; an off-beat grid scores negative."""
+        base = self.base_index()
+        n = int(span / P)
+
+        def peak(tt):
+            i = int(round(tt * self.fr)) - base
+            if i - 2 < 0 or i >= len(self.hist):
+                return None
+            return max(self.hist[i - 2:i + 3])
+        on = [peak(t_last - k * P) for k in range(n)]
+        mid = [peak(t_last - (k + 0.5) * P) for k in range(n)]
+        on = [v for v in on if v is not None]
+        mid = [v for v in mid if v is not None]
+        return float(np.mean(on) - np.mean(mid)) if on and mid else 0.0
+
+    def hmm_beat(self, t):
+        """The bar-pointer HMM fired a beat at t: seed the grid from it, or check the grid against it."""
+        self.hmm_beats.append(t)
+        hb = self.hmm_beats[-9:]
+        if len(hb) < 9:
+            return
+        ioi = np.diff(hb)
+        P = float(np.median(ioi))
+        steady = np.std(ioi) < 0.04 * P
+        if not self.locked:
+            if steady:
+                # Least-squares line through the last 9 HMM beats: phase and period.
+                k = np.arange(9)
+                A = np.vstack([k, np.ones(9)]).T
+                Pf, t0 = np.linalg.lstsq(A, np.array(hb), rcond=None)[0]
+                self.x = np.array([t0 + 9 * Pf, Pf])
+                while self.x[0] < t:
+                    self.x[0] += Pf
+                self.C = np.diag([0.015 ** 2, (0.004 * Pf) ** 2])
+                self.locked = True
+                self.misses = 0
+                self.disagree = 0
+                self.k = 0
+                self.fired_k = -1
+            return
+        # Locked: does the HMM agree on period and phase?
+        T, Pg = self.x
+        ph = ((t - T) / Pg) % 1.0
+        ph = min(ph, 1 - ph)
+        if steady and (abs(P / Pg - 1) > 0.04 or ph > 0.2):
+            self.disagree += 1
+        else:
+            self.disagree = max(0, self.disagree - 1)
+        if self.disagree >= self.relock_after:
+            # Switch only if the HMM's grid explains the recent beat activation clearly
+            # better than ours does.
+            mine = self.fit(T - Pg, Pg)
+            theirs = self.fit(hb[-1], P)
+            if theirs > mine + self.switch_margin:
+                self.locked = False
+                self.hmm_beat(t)
+            else:
+                self.disagree = 0
+
+    def step(self, beat, down, hmm_fired=False):
         """One hop. Returns (beat_fired, downbeat_fired, bpm)."""
         self.hist.append(float(beat))
         self.dhist.append(float(down))
@@ -110,9 +176,9 @@ class GridLock:
             self.base = getattr(self, "base", 0) + self.acf_n
         t = (self.n) / self.fr
         self.n += 1
+        if hmm_fired:
+            self.hmm_beat(t)
         if not self.locked:
-            if self.n % 25 == 0:
-                self.acquire(t)
             return False, False, 0.0
         T, P = self.x
         fired = down_fired = False
@@ -181,7 +247,7 @@ def run_track(d, **kw):
     beats, downs, bpm = [], [], []
     t = d["time"]
     for i in range(len(t)):
-        f, df, b = g.step(d["nn_beat"][i], d["nn_downbeat"][i])
+        f, df, b = g.step(d["nn_beat"][i], d["nn_downbeat"][i], d["beat_fired"][i] > 0.5)
         if f:
             beats.append(t[i])
         if df:
@@ -201,42 +267,52 @@ def score(ref, est_b, est_d):
         nearest = np.array([eb[np.argmin(np.abs(eb - r))] - r for r in rb])
         ok = np.abs(nearest) < 0.07
         out["off_ms"] = float(np.median(nearest[ok]) * 1000) if ok.any() else np.nan
+        # Timing precision of the beats that are right: absolute error around the median offset.
+        out["jit_ms"] = float(np.median(np.abs(nearest[ok] - np.median(nearest[ok]))) * 1000) if ok.sum() > 4 else np.nan
+        out["abs_ms"] = float(np.median(np.abs(nearest[ok])) * 1000) if ok.any() else np.nan
     else:
-        out.update(cmlt=0.0, amlt=0.0, off_ms=np.nan)
+        out.update(cmlt=0.0, amlt=0.0, off_ms=np.nan, jit_ms=np.nan, abs_ms=np.nan)
     if ref.get("downbeats") and len(est_d):
         rd = mir_eval.beat.trim_beats(np.array(ref["downbeats"]))
         out["down_f"] = mir_eval.beat.f_measure(rd, mir_eval.beat.trim_beats(est_d))
     return out
 
 
+def one_item(args):
+    it, csv_dir, kw = args
+    import eval as E
+    p = os.path.join(csv_dir, it["id"] + ".csv")
+    if not (os.path.exists(p) and os.path.exists(E.ref_path(it))):
+        return None
+    ref = json.load(open(E.ref_path(it)))
+    if not ref.get("beats") or ref.get("usable") is False:
+        return None
+    try:
+        import pandas as pd
+        df = pd.read_csv(p, usecols=["time", "nn_beat", "nn_downbeat", "beat_fired", "downbeat_fired"])
+        d = {k: df[k].to_numpy() for k in df.columns}
+    except Exception:
+        return None
+    b, dn, _ = run_track(d, **kw)
+    r = dict(set=it["set"], id=it["id"])
+    r.update({"g_" + k: v for k, v in score(ref, b, dn).items()})
+    r.update({"e_" + k: v for k, v in score(ref, d["time"][d["beat_fired"] > 0.5], d["time"][d["downbeat_fired"] > 0.5]).items()})
+    return r
+
+
 def main(csv_dir, only=None, **kw):
     import eval as E
-    rows = []
-    for it in E.items():
-        if only and only not in it["set"]:
-            continue
-        p = os.path.join(csv_dir, it["id"] + ".csv")
-        if not (os.path.exists(p) and os.path.exists(E.ref_path(it))):
-            continue
-        ref = json.load(open(E.ref_path(it)))
-        if not ref.get("beats") or ref.get("usable") is False:
-            continue
-        try:
-            import pandas as pd
-            df = pd.read_csv(p, usecols=["time", "nn_beat", "nn_downbeat", "beat_fired", "downbeat_fired"])
-            d = {k: df[k].to_numpy() for k in df.columns}
-        except Exception:
-            continue
-        b, dn, _ = run_track(d, **kw)
-        r = dict(set=it["set"], id=it["id"])
-        r.update({"g_" + k: v for k, v in score(ref, b, dn).items()})
-        r.update({"e_" + k: v for k, v in score(ref, d["time"][d["beat_fired"] > 0.5], d["time"][d["downbeat_fired"] > 0.5]).items()})
-        rows.append(r)
-    keys = ["e_f", "g_f", "e_cmlt", "g_cmlt", "e_amlt", "g_amlt", "e_off_ms", "g_off_ms", "e_down_f", "g_down_f"]
+    from multiprocessing import Pool
+    todo = [(it, csv_dir, kw) for it in E.items() if (not only or only in it["set"])]
+    with Pool(6) as pool:
+        rows = [r for r in pool.map(one_item, todo) if r]
+    keys = ["e_f", "g_f", "e_cmlt", "g_cmlt", "e_amlt", "g_amlt", "e_off_ms", "g_off_ms", "e_abs_ms", "g_abs_ms", "e_jit_ms",
+            "g_jit_ms", "e_down_f", "g_down_f"]
     print(f"{'set':16s} {'n':>4s} " + " ".join(f"{k:>9s}" for k in keys))
     for s in sorted(set(r["set"] for r in rows)) + ["ALL"]:
         rs = [r for r in rows if s == "ALL" or r["set"] == s]
         print(f"{s:16s} {len(rs):4d} " + " ".join(f"{np.nanmean([r.get(k, np.nan) for r in rs]):9.3f}" for k in keys))
+    json.dump(rows, open(os.path.join(HERE, "..", "..", "build", "grid_proto_rows.json"), "w"), default=float)
     return rows
 
 

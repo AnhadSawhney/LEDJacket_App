@@ -33,7 +33,11 @@ struct AnalyzerConfig {
     float nn_onset_threshold = 0.5f;  // probability that fires a drum hit
     float beat_lead_s = 0.020f;       // beat output lead with the DSP onset envelope
     float nn_beat_lead_s = 0.0f;      // ... and with a model loaded
-    float entry_threshold = 0.5f;     // structure net: probability that fires entry_fired
+    float entry_threshold = 0.9f;     // structure net: probability that fires entry_fired
+    // Tempo-locked grid (grid_lock.h) on top of the HMM: steadier phase, fractional tempo.
+    bool grid_lock = true;
+    float grid_lead_s = 0.016f;       // fire grid beats this much early (calibrated on eval sets)
+    float grid_switch_margin = 0.0f;  // how much better the HMM's grid must fit to take over
 };
 
 class Analyzer {
@@ -68,6 +72,9 @@ public:
     // Needs the fast model too (it reads the fast model's mel frames). Fills
     // state().structure once per beat.
     bool load_structure_model(const std::string& path, std::string& error);
+    // Dedicated beat model (music_analyzer/model/beat_train.py); replaces the multi-task
+    // model's beat and downbeat outputs. Needs load_model() first.
+    bool load_beat_model(const std::string& path, std::string& error);
 
     // The feature row the structure model saw on its last step (95 values), or nullptr.
     // For checking the C++ features against music_analyzer/model/slow_dataset.py.

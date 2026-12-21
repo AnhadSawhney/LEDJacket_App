@@ -28,7 +28,13 @@ public:
         kNumOut = 83
     };
 
-    bool load(const std::string& path, std::string& error);
+    // expect_out: the output count the caller needs (kNumOut for the multi-task model,
+    // 2 for the beat model: beat, downbeat logits).
+    bool load(const std::string& path, std::string& error, int expect_out = kNumOut);
+    int num_outputs() const { return n_out_; }
+    // Frames the model's beat labels were shifted earlier in training (0 = none): the
+    // beat output at frame t is about a beat starting at frame t + label_shift.
+    int label_shift() const { return label_shift_; }
     bool loaded() const { return loaded_; }
 
     // Prepare the mel filterbank for this analysis FFT (power spectrum with n_fft/2+1 bins).
@@ -45,7 +51,7 @@ public:
 
 private:
     bool loaded_ = false;
-    int n_mel_ = 64, channels_ = 96, hidden_ = 128, n_out_ = kNumOut;
+    int n_mel_ = 64, channels_ = 96, hidden_ = 128, n_out_ = kNumOut, layers_ = 1, label_shift_ = 0;
     float gain_tau_ = 4.f, silent_mean_ = -17.f, gain_init_ = -8.f, fmin_ = 30.f, fmax_ = 16000.f;
 
     std::vector<float> fb_;      // n_mel x n_bins
@@ -58,6 +64,7 @@ private:
     // Weights (PyTorch layouts).
     std::vector<float> c1w_, c1b_, c2w_, c2b_;  // conv: [out][in][k]
     std::vector<float> wih_, whh_, bih_, bhh_;  // GRU: [3H][in], gates r, z, n
+    std::vector<float> wih2_, whh2_, bih2_, bhh2_, h2_;  // optional second GRU layer
     std::vector<float> ow_, ob_;
     int k1_ = 5, k2_ = 3, d2_ = 2;
 

@@ -37,7 +37,7 @@ struct Reader {
 
 }  // namespace
 
-bool MusicNet::load(const std::string& path, std::string& error) {
+bool MusicNet::load(const std::string& path, std::string& error, int expect_out) {
     loaded_ = false;
     Reader r;
     r.f.open(std::filesystem::path(reinterpret_cast<const char8_t*>(path.c_str())), std::ios::binary);
@@ -63,13 +63,15 @@ bool MusicNet::load(const std::string& path, std::string& error) {
     channels_ = static_cast<int>(num("channels", 96));
     hidden_ = static_cast<int>(num("hidden", 128));
     n_out_ = static_cast<int>(num("n_out", kNumOut));
+    layers_ = static_cast<int>(num("layers", 1));
+    label_shift_ = static_cast<int>(num("label_shift", 0));
     gain_tau_ = static_cast<float>(num("gain_tau", 4));
     silent_mean_ = static_cast<float>(num("silent_mean", -17));
     gain_init_ = static_cast<float>(num("gain_init", -8));
     fmin_ = static_cast<float>(num("fmin", 30));
     fmax_ = static_cast<float>(num("fmax", 16000));
-    if (n_out_ != kNumOut) {
-        error = "model has " + std::to_string(n_out_) + " outputs, this build expects " + std::to_string(kNumOut);
+    if (n_out_ != expect_out) {
+        error = "model has " + std::to_string(n_out_) + " outputs, expected " + std::to_string(expect_out);
         return false;
     }
     std::map<std::string, std::vector<float>> t;
@@ -94,20 +96,28 @@ bool MusicNet::load(const std::string& path, std::string& error) {
         dst = it->second;
         return true;
     };
-    const size_t C = channels_, H = hidden_, M = n_mel_;
+    const size_t C = channels_, H = hidden_, M = n_mel_, O = n_out_;
+    if (layers_ == 2 && (!take("gru.weight_ih_l1", 3 * H * H, wih2_) || !take("gru.weight_hh_l1", 3 * H * H, whh2_) ||
+                         !take("gru.bias_ih_l1", 3 * H, bih2_) || !take("gru.bias_hh_l1", 3 * H, bhh2_)))
+        return false;
+    if (layers_ < 1 || layers_ > 2) {
+        error = "unsupported GRU layer count";
+        return false;
+    }
     if (!take("c1.conv.weight", C * M * k1_, c1w_) || !take("c1.conv.bias", C, c1b_) ||
         !take("c2.conv.weight", C * C * k2_, c2w_) || !take("c2.conv.bias", C, c2b_) ||
         !take("gru.weight_ih_l0", 3 * H * C, wih_) || !take("gru.weight_hh_l0", 3 * H * H, whh_) ||
         !take("gru.bias_ih_l0", 3 * H, bih_) || !take("gru.bias_hh_l0", 3 * H, bhh_) ||
-        !take("out.weight", kNumOut * H, ow_) || !take("out.bias", kNumOut, ob_))
+        !take("out.weight", O * H, ow_) || !take("out.bias", O, ob_))
         return false;
     x_hist_.assign(M * k1_, 0.f);
     y1_hist_.assign(C * ((k2_ - 1) * d2_ + 1), 0.f);
     h_.assign(H, 0.f);
+    h2_.assign(layers_ == 2 ? H : 0, 0.f);
     gi_.assign(3 * H, 0.f);
     gh_.assign(3 * H, 0.f);
     y2_.assign(C, 0.f);
-    out_.assign(kNumOut, 0.f);
+    out_.assign(O, 0.f);
     mel_.assign(M, 0.f);
     loaded_ = true;
     reset();
@@ -153,6 +163,7 @@ void MusicNet::reset() {
     std::fill(x_hist_.begin(), x_hist_.end(), 0.f);
     std::fill(y1_hist_.begin(), y1_hist_.end(), 0.f);
     std::fill(h_.begin(), h_.end(), 0.f);
+    std::fill(h2_.begin(), h2_.end(), 0.f);
     x_pos_ = y1_pos_ = 0;
     gain_ = gain_init_;
     gain_started_ = false;
@@ -212,25 +223,31 @@ const float* MusicNet::step(const float* power) {
     y1_pos_ = (y1_pos_ + 1) % y1_len;
 
     // GRU step (PyTorch gate order r, z, n).
-    for (int g = 0; g < 3 * H; ++g) {
-        float a = bih_[g], b = bhh_[g];
-        const float* wi = &wih_[static_cast<size_t>(g) * C];
-        const float* wh = &whh_[static_cast<size_t>(g) * H];
-        for (int i = 0; i < C; ++i) a += wi[i] * y2_[i];
-        for (int i = 0; i < H; ++i) b += wh[i] * h_[i];
-        gi_[g] = a;
-        gh_[g] = b;
-    }
-    for (int j = 0; j < H; ++j) {
-        float r = sigmoid(gi_[j] + gh_[j]);
-        float z = sigmoid(gi_[H + j] + gh_[H + j]);
-        float n = std::tanh(gi_[2 * H + j] + r * gh_[2 * H + j]);
-        h_[j] = (1.f - z) * n + z * h_[j];
-    }
-    for (int o = 0; o < kNumOut; ++o) {
+    auto gru = [&](const std::vector<float>& wih, const std::vector<float>& whh, const std::vector<float>& bih,
+                   const std::vector<float>& bhh, const float* in, int n_in, std::vector<float>& h) {
+        for (int g = 0; g < 3 * H; ++g) {
+            float a = bih[g], b = bhh[g];
+            const float* wi = &wih[static_cast<size_t>(g) * n_in];
+            const float* wh = &whh[static_cast<size_t>(g) * H];
+            for (int i = 0; i < n_in; ++i) a += wi[i] * in[i];
+            for (int i = 0; i < H; ++i) b += wh[i] * h[i];
+            gi_[g] = a;
+            gh_[g] = b;
+        }
+        for (int j = 0; j < H; ++j) {
+            float r = sigmoid(gi_[j] + gh_[j]);
+            float z = sigmoid(gi_[H + j] + gh_[H + j]);
+            float n = std::tanh(gi_[2 * H + j] + r * gh_[2 * H + j]);
+            h[j] = (1.f - z) * n + z * h[j];
+        }
+    };
+    gru(wih_, whh_, bih_, bhh_, y2_.data(), C, h_);
+    if (layers_ == 2) gru(wih2_, whh2_, bih2_, bhh2_, h_.data(), H, h2_);
+    const std::vector<float>& top = layers_ == 2 ? h2_ : h_;
+    for (int o = 0; o < n_out_; ++o) {
         float s = ob_[o];
         const float* w = &ow_[static_cast<size_t>(o) * H];
-        for (int j = 0; j < H; ++j) s += w[j] * h_[j];
+        for (int j = 0; j < H; ++j) s += w[j] * top[j];
         out_[o] = s;
     }
     return out_.data();

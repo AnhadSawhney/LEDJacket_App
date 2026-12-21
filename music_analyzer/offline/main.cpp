@@ -42,12 +42,15 @@ static bool set_option(const char* kv) {
     else if (k == "bar_tempo_lambda") g_cfg.bar_tempo_lambda = v;
     else if (k == "nn_beat_lead_s") g_cfg.nn_beat_lead_s = v;
     else if (k == "entry_threshold") g_cfg.entry_threshold = v;
+    else if (k == "grid_lock") g_cfg.grid_lock = v != 0;
+    else if (k == "grid_lead_s") g_cfg.grid_lead_s = v;
+    else if (k == "grid_switch_margin") g_cfg.grid_switch_margin = v;
     else return false;
     return true;
 }
 
 static int run(const WavData& wav, const char* csv_path, const char* beats_path, bool quiet, const char* model,
-               const char* structure, const char* structure_csv) {
+               const char* structure, const char* structure_csv, const char* beat_model) {
     AnalyzerConfig cfg = g_cfg;
     cfg.sample_rate = wav.sample_rate;
     Analyzer analyzer(cfg);
@@ -55,6 +58,13 @@ static int run(const WavData& wav, const char* csv_path, const char* beats_path,
         std::string err;
         if (!analyzer.load_model(model, err)) {
             std::fprintf(stderr, "model: %s\n", err.c_str());
+            return 1;
+        }
+    }
+    if (beat_model) {
+        std::string err;
+        if (!model || !analyzer.load_beat_model(beat_model, err)) {
+            std::fprintf(stderr, "beat model: %s\n", model ? err.c_str() : "needs --model too");
             return 1;
         }
     }
@@ -211,7 +221,7 @@ int main(int argc, char** argv) {
     if (argc >= 2 && !std::strcmp(argv[1], "--selftest")) return selftest();
     if (argc < 2) {
         std::fprintf(stderr, "usage: music_offline <file.wav> [--csv out.csv] [--beats beats.txt] [--quiet] [--model m.ljnet]\n"
-                             "                     [--structure s.ljslow] [--structure-csv beats.csv]\n"
+                             "                     [--structure s.ljslow] [--structure-csv beats.csv] [--beat-model b.ljnet]\n"
                              "       music_offline --selftest\n");
         return 2;
     }
@@ -220,6 +230,7 @@ int main(int argc, char** argv) {
     bool quiet = false;
     const char* model = nullptr;
     const char* structure = nullptr;
+    const char* beat_model = nullptr;
     const char* structure_csv = nullptr;
     for (int i = 2; i < argc; ++i) {
         if (!std::strcmp(argv[i], "--csv") && i + 1 < argc) csv = argv[++i];
@@ -227,6 +238,7 @@ int main(int argc, char** argv) {
         else if (!std::strcmp(argv[i], "--quiet")) quiet = true;
         else if (!std::strcmp(argv[i], "--model") && i + 1 < argc) model = argv[++i];
         else if (!std::strcmp(argv[i], "--structure") && i + 1 < argc) structure = argv[++i];
+        else if (!std::strcmp(argv[i], "--beat-model") && i + 1 < argc) beat_model = argv[++i];
         else if (!std::strcmp(argv[i], "--structure-csv") && i + 1 < argc) structure_csv = argv[++i];
         else if (!std::strcmp(argv[i], "--set") && i + 1 < argc) {
             if (!set_option(argv[++i])) {
@@ -243,5 +255,5 @@ int main(int argc, char** argv) {
     }
     std::printf("%s: %d Hz, %d ch, %.1f s\n", argv[1], wav.sample_rate, wav.channels,
                 double(wav.frames()) / wav.sample_rate);
-    return run(wav, csv, beats, quiet, model, structure, structure_csv);
+    return run(wav, csv, beats, quiet, model, structure, structure_csv, beat_model);
 }

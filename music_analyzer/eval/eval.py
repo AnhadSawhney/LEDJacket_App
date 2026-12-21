@@ -237,7 +237,7 @@ def prepare(only=None):
             continue
         decode(it["audio"], wav_path(it), ch=1 if it["set"] == "yadati" else 2)
         rp = ref_path(it)
-        if os.path.exists(rp) and it["set"] != "library-val":
+        if os.path.exists(rp) and it["set"] != "library-val" and not (it["set"].startswith("edmcue") and os.environ.get("LJ_REDO_EDMCUE")):
             continue
         try:
             ref = make_ref(it)
@@ -251,39 +251,34 @@ def prepare(only=None):
 
 
 def edmcue_ref(it, ref):
-    """Beats from the rekordbox grid. The SoundCloud upload can start a little earlier or
-    later than the file the DJ analysed (encoder delay, edits), so the grid is shifted by
-    up to +-60 ms to best fit the onset envelope, and tracks where it fits badly (a
-    different edit or tempo) are marked unusable."""
-    import soundfile as sf
+    """Beats from the rekordbox grid: its tempo is exact (it matches offline Beat This! on
+    the same upload to 1e-5), but the SoundCloud upload can start earlier or later than
+    the file the DJ analysed, so the phase comes from offline Beat This! beats: the grid
+    is shifted to put the most of them within 30 ms. Tracks where under 80 % of them fit
+    (a different edit, or a tempo change) are marked unusable. Downbeats: the bar position
+    that best matches Beat This! downbeats."""
     g = it["grid"]
-    x, sr = sf.read(wav_path(it), dtype="float32")
-    if x.ndim > 1:
-        x = x.mean(1)
-    # Spectral-flux onset envelope at 100 Hz, sampled by interpolation.
-    w, h = 2048, sr // 100
-    frames = np.lib.stride_tricks.sliding_window_view(x, w)[::h] * np.hanning(w)
-    mag = np.log1p(100 * np.abs(np.fft.rfft(frames, axis=1)))
-    flux = np.maximum(np.diff(mag, axis=0), 0).sum(1)
-    flux = np.concatenate([[0], flux])
-    t_env = (np.arange(len(flux)) * h + w / 2) / sr
-    period = 60.0 / g["bpm"]
-    dur = len(x) / sr
-    beats0 = np.arange(g["start_pos"], dur, period)
-    best = (-1, 0.0)
-    for off in np.arange(-0.06, 0.0605, 0.002):
-        v = np.interp(beats0 + off, t_env, flux)
-        best = max(best, (float(v.mean()), off))
-    off = best[1]
-    beats = beats0 + off
-    # Fit: share of beats with an onset peak within 30 ms.
-    peaks = t_env[1:-1][(flux[1:-1] > flux[:-2]) & (flux[1:-1] >= flux[2:]) & (flux[1:-1] > np.percentile(flux, 70))]
-    near = np.abs(peaks[None, :] - beats[:, None]).min(1) < 0.03 if len(peaks) else np.zeros(len(beats), bool)
-    # Downbeats: init_beat is the bar position (1..4) of the beat at start_pos.
-    k0 = (1 - int(g.get("init_beat") or 1)) % 4
+    tp = os.path.join(CACHE, "teacher_beats", it["id"] + ".json")
+    if not os.path.exists(tp):
+        b, d = teacher_beats(wav_path(it))
+        os.makedirs(os.path.dirname(tp), exist_ok=True)
+        json.dump(dict(beats=b, downbeats=d), open(tp, "w"))
+    t = json.load(open(tp))
+    tb, td = np.array(t["beats"]), np.array(t["downbeats"])
+    tb = tb[tb > 5]
+    P = 60.0 / g["bpm"]
+    best = (-1.0, 0.0)
+    for off in np.arange(0, P, 0.001):
+        ph = ((tb - g["start_pos"] - off) / P + 0.5) % 1 - 0.5
+        best = max(best, (float(np.mean(np.abs(ph * P) < 0.03)), off))
+    t0 = g["start_pos"] + best[1]
+    t0 -= np.floor(t0 / P) * P
+    import soundfile as sf
+    dur = sf.info(wav_path(it)).duration
+    beats = np.arange(t0, dur, P)
+    k0 = max(range(4), key=lambda k: sum(np.min(np.abs(beats[k::4][:, None] - td[None, :]), 1) < 0.05) if len(td) else 0)
     ref.update(bpm=float(g["bpm"]), beats=list(map(float, beats)), downbeats=list(map(float, beats[k0::4])),
-               beats_source="rekordbox grid", grid_shift_ms=off * 1000, grid_fit=float(near.mean()),
-               usable=bool(near.mean() >= 0.5))
+               beats_source="rekordbox tempo, Beat This! phase", grid_fit=best[0], usable=bool(best[0] >= 0.8))
     return ref
 
 

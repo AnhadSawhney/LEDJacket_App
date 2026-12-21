@@ -3,6 +3,7 @@
 add_library(lj_music STATIC
   src/analyzer.cpp
   src/bar_tracker.cpp
+  src/grid_lock.cpp
   src/beat_tracker.cpp
   src/fft.cpp
   src/music_net.cpp

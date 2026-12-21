@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "bar_tracker.h"
+#include "grid_lock.h"
 #include "beat_tracker.h"
 #include "dsp_util.h"
 #include "fft.h"
@@ -112,7 +113,11 @@ float band_flux(const std::vector<float>& cur, const std::vector<float>& ref, in
 struct Analyzer::Impl {
     AnalyzerConfig cfg;
     detail::MusicNet net;
+    detail::MusicNet beat_net;  // optional dedicated beat model (beat, downbeat)
     detail::BarTracker bar;
+    detail::GridLock grid;
+    uint64_t grid_beats = 0, grid_bars = 0;
+    double beat_act_offset = 0.0;  // the beat model's label shift, in seconds
     double sr = 48000;
     int hop = 480;
     float dt = 0.01f;
@@ -240,11 +245,13 @@ struct Analyzer::Impl {
         beat.init(1.0 / dt);
         beat.set_lead(cfg.beat_lead_s);
         bar.init(1.0 / dt, 60.0, 200.0, cfg.bar_tempo_lambda);
+        init_grid();
         bar.set_lead(cfg.nn_beat_lead_s);
     }
 
     void reset() {
         if (net.loaded()) net.reset();
+        if (beat_net.loaded()) beat_net.reset();
         if (slow.loaded()) slow.reset();
         last_slow_drop = last_slow_entry = -1e9;
         slow_beat_start = 0;
@@ -284,6 +291,8 @@ struct Analyzer::Impl {
         key_countdown = 0;
         beat.reset();
         bar.reset();
+        grid.reset();
+        grid_beats = grid_bars = 0;
         phrase_anchor_bar = 0;
         centroid_10hz.clear();
         loud_10hz.clear();
@@ -455,6 +464,11 @@ struct Analyzer::Impl {
         n.hat = sig(o[detail::MusicNet::kHat]);
         n.beat = sig(o[detail::MusicNet::kBeat]);
         n.downbeat = sig(o[detail::MusicNet::kDownbeat]);
+        if (beat_net.loaded()) {
+            const float* b = beat_net.step(f_mid.power.data());
+            n.beat = sig(b[0]);
+            n.downbeat = sig(b[1]);
+        }
         for (int i = 0; i < 4; ++i) {
             n.stem[i] = o[detail::MusicNet::kStemNow + i];
             n.stem_level[i] = clamp01((n.stem[i] + 3.f) / 3.5f);  // -30 dB .. +5 dB
@@ -680,6 +694,14 @@ struct Analyzer::Impl {
         return 0.5f * s;
     }
 
+    void init_grid() {
+        detail::GridLockConfig g;
+        g.lead_s = cfg.grid_lead_s;
+        g.switch_margin = cfg.grid_switch_margin;
+        g.act_offset_s = beat_act_offset;
+        grid.init(1.0 / dt, g);
+    }
+
     void rhythm(bool present) {
         float odf = beat_odf_full * st.onset.strength + beat_odf_kick * st.kick.strength;
         if (st.neural.active) odf = cfg.nn_beat_weight * st.neural.beat + cfg.dsp_beat_weight * odf;
@@ -699,14 +721,29 @@ struct Analyzer::Impl {
         st.beat_confidence = b.beat_confidence;
         st.beat_phase = b.phase;
         st.beat_in_bar = b.beat_in_bar;
-        st.beat_count = b.beat_count;
-        st.bar_count = b.bar_count;
         st.beat_fired = b.beat_fired;
         st.downbeat_fired = b.downbeat_fired;
         st.beat_period_s = static_cast<float>(b.period_hops * dt);
         st.next_beat_time = b.period_hops > 0 ? st.time + (1.0 - b.phase) * b.period_hops * dt : 0.0;
-        st.bar_phase = (b.beat_in_bar + b.phase) / 4.f;
-        st.bar_in_phrase = static_cast<int>((b.bar_count - phrase_anchor_bar) % 8);
+        if (use_bar && cfg.grid_lock) {
+            const auto& g = grid.process(st.time, st.neural.beat, st.neural.downbeat, b.beat_fired, b.downbeat_fired);
+            if (g.locked) {
+                st.bpm = static_cast<float>(60.0 / g.period_s);
+                st.beat_phase = g.phase;
+                st.beat_in_bar = g.beat_in_bar;
+                st.beat_fired = g.beat_fired;
+                st.downbeat_fired = g.downbeat_fired;
+                st.beat_period_s = static_cast<float>(g.period_s);
+                st.next_beat_time = g.next_beat_time;
+                st.beat_confidence = std::max(st.beat_confidence, g.confidence);
+            }
+        }
+        if (st.beat_fired) ++grid_beats;
+        if (st.downbeat_fired) ++grid_bars;
+        st.beat_count = grid_beats;
+        st.bar_count = grid_bars;
+        st.bar_phase = (st.beat_in_bar + st.beat_phase) / 4.f;
+        st.bar_in_phrase = static_cast<int>((st.bar_count - phrase_anchor_bar) % 8);
         st.phrase_phase = (st.bar_in_phrase + st.bar_phase) / 8.f;
 
         beat_pulse *= std::exp(-dt / 0.15f);
@@ -795,6 +832,7 @@ void Analyzer::reset() { impl_->reset(); }
 void Analyzer::nudge_tempo(double factor) {
     impl_->beat.nudge_tempo(factor);
     impl_->bar.nudge_tempo(factor);
+    impl_->grid.nudge_tempo(factor);
 }
 double Analyzer::sample_rate() const { return impl_->sr; }
 int Analyzer::hop_size() const { return impl_->hop; }
@@ -802,6 +840,15 @@ bool Analyzer::load_model(const std::string& path, std::string& error) {
     if (!impl_->net.load(path, error)) return false;
     impl_->net.configure(impl_->sr, kFftMid, impl_->dt);
     impl_->beat.set_lead(impl_->cfg.nn_beat_lead_s);
+    return true;
+}
+bool Analyzer::load_beat_model(const std::string& path, std::string& error) {
+    if (!impl_->beat_net.load(path, error, 2)) return false;
+    impl_->beat_net.configure(impl_->sr, kFftMid, impl_->dt);
+    // The model fires label_shift frames early; the bar tracker shows beats that much later.
+    impl_->bar.set_lead(impl_->cfg.nn_beat_lead_s - impl_->beat_net.label_shift() * impl_->dt);
+    impl_->beat_act_offset = impl_->beat_net.label_shift() * impl_->dt;
+    impl_->init_grid();
     return true;
 }
 const float* Analyzer::structure_features() const {
