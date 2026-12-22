@@ -38,7 +38,10 @@ Duck <input type="range" id="volD" min="0" max="80" value="28" style="width:90px
   <input type="range" min="0" max="1000" value="333" data-p="B" class="seek"><span class="mut tm" id="tB"></span></div>
   <div class="ctl"><button data-p="B" class="dl">◀ one</button><button data-p="B" class="dr">one ▶</button><button data-p="B" class="half">½ beat</button><span class="mut" id="sB"></span></div></div>
 </div>
-<div class="legend mut">Lines: <span style="background:#fff"></span>beat <span style="background:var(--down);height:4px"></span>downbeat (the "one") · centre line = now · low notes at the bottom</div>
+<div class="legend mut">Lines: <span style="background:#fff"></span>beat <span style="background:var(--down);height:4px"></span>downbeat (the "one") <span style="background:#22e08a;height:5px"></span>drop · centre line = now · low notes at the bottom</div>
+<div class="ctl" id="dropRow"><b>Drop</b> <span class="mut" id="dropInfo"></span>
+ <button id="dHere">Drop is here <kbd>M</kbd></button><button id="dPrev">◀ bar <kbd>,</kbd></button><button id="dNext">bar ▶ <kbd>.</kbd></button>
+ <button id="dGo">Hear it <kbd>G</kbd></button><button id="dAlt">Other guess <kbd>D</kbd></button><button id="dNone">No drop <kbd>X</kbd></button></div>
 <div class="dec">
  <button class="big" id="useA">A is on the beat <kbd>A</kbd></button>
  <button class="big" id="useB">B is on the beat <kbd>B</kbd></button>
@@ -49,7 +52,8 @@ Duck <input type="range" id="volD" min="0" max="80" value="28" style="width:90px
 <details><summary><b>How to give the best label</b> (2 minutes to read)</summary><ol>
 <li><b>Find the kick.</b> Kick drums are the bright blobs at the very bottom of the spectrogram. A good grid puts a white line on every kick, or on every beat where a kick would be.</li>
 <li><b>Pick the grid that sits on the beat.</b> Play each panel with clicks. The clicks should land on the kicks and snares, not between them. If both sit on the beat, pick either one; I'll use it as is.</li>
-<li><b>Put the orange line on the "one".</b> In this music the one is where a phrase starts: the drop, a crash cymbal, the first kick after a build or riser, where vocals start a line. Move it with <b>◀ one / one ▶</b> (keys <kbd>[</kbd> <kbd>]</kbd>). Check it on a drop: every orange line should land where a new 4-beat bar starts.</li>
+<li><b>Put the green DROP line on the first kick of the drop.</b> Each song opens 6 s before the best guess for the first drop. Play it: if the drop lands on the green line, you are done. If not, press <b>M</b> right as the drop hits (it snaps to the nearest beat), or nudge it with <kbd>,</kbd> <kbd>.</kbd> (one bar) and <kbd>&lt;</kbd> <kbd>&gt;</kbd> (4 bars). <b>D</b> tries the next guess, <b>G</b> replays from 6 s before. Songs with no drop: <b>X</b>.</li>
+<li><b>The "one" follows the drop.</b> The orange downbeats are counted in 4s from the drop, so placing the drop also sets the one. If the drop is right but the bars feel off (rare), <b>◀ one ▶</b> (<kbd>[</kbd> <kbd>]</kbd>) moves the drop, and the one with it, by one beat.</li>
 <li><b>Lines between the kicks?</b> If a grid has the right tempo but every line falls halfway between beats, press <b>½ beat</b> (<kbd>\</kbd>) to move it half a beat.</li>
 <li><b>Neither fits</b> (tempo drifts, live drums, wrong tempo in both): press <b>Neither</b>. If you know the tempo, type it first; it is kept as a tempo label even without a grid.</li>
 <li>Tempo is already settled for most songs (green banner): both grids have been folded into 120–180 BPM, and the web tempo picks the right one. Amber banner = the three sources disagree, so your choice settles the tempo too.</li>
@@ -65,6 +69,10 @@ let duck=0.72,prefT=0;
 function vols(save){musicVol.gain.value=Math.pow($('#volM').value/100,2);clickVol.gain.value=Math.pow($('#volC').value/100,2)*2;
  duck=1-$('#volD').value/100;$('#duckV').textContent=$('#volD').value==0?'off':(-20*Math.log10(duck)).toFixed(1)+' dB';
  if(save){clearTimeout(prefT);prefT=setTimeout(()=>fetch('/api/prefs',{method:'POST',body:JSON.stringify({song:+$('#volM').value,click:+$('#volC').value,duck:+$('#volD').value})}),300);}}
+let dropT=null,dropK=0,noDrop=false;
+function snapIdx(b,t){let k=0,m=1e9;for(let j=0;j<b.length;j++){const e=Math.abs(b[j]-t);if(e<m){m=e;k=j;}}return k;}
+function rawBeats(p){let b=tr[p].slice();if(P[p].half&&b.length>1){const h=[];for(let j=0;j+1<b.length;j++)h.push((b[j]+b[j+1])/2);b=h;}return b;}
+function moveDrop(nb){const b=rawBeats(active);if(!b.length)return;if(dropT==null)dropT=now(active);const k=Math.max(0,Math.min(b.length-1,snapIdx(b,dropT)+nb));dropT=b[k];noDrop=false;}
 const P={A:{pos:0,t0:0,src:null,clicks:true,shift:0,half:false,next:0},B:{pos:0,t0:0,src:null,clicks:true,shift:0,half:false,next:0}};
 let autoN=0;
 async function init(){const r=await (await fetch('/api/list')).json();list=r.items;status=r.status;ans=r.answers;autoN=r.auto;
@@ -72,16 +80,17 @@ async function init(){const r=await (await fetch('/api/list')).json();list=r.ite
 function grid(p){let b=tr[p].slice();const d0=tr[p+'d'][0];let ph=0;
  if(b.length&&d0!==undefined){let k=0,m=1e9;for(let j=0;j<b.length;j++){const e=Math.abs(b[j]-d0);if(e<m){m=e;k=j;}}ph=k%4;}
  if(P[p].half&&b.length>1){const h=[];for(let j=0;j+1<b.length;j++)h.push((b[j]+b[j+1])/2);b=h;}
- ph=((ph+P[p].shift)%4+4)%4;const d=[];for(let j=ph;j<b.length;j+=4)d.push(b[j]);return [b,d];}
+ ph=((ph+P[p].shift)%4+4)%4;if(dropT!=null&&!noDrop&&b.length)ph=snapIdx(b,dropT)%4;const d=[];for(let j=ph;j<b.length;j+=4)d.push(b[j]);return [b,d];}
 async function load(){stopAll();buf=null;spec=null;const id=list[i];$('#t').textContent='loading '+id;
  tr=await (await fetch('/api/track/'+id)).json();
  for(const p of 'AB'){P[p].shift=0;P[p].half=false;}
- const a=ans[id];if(a&&a.grid&&P[a.grid]){P[a.grid].shift=a.shift||0;P[a.grid].half=!!a.half;}
+ dropK=0;dropT=(tr.drops&&tr.drops.length)?tr.drops[0]:null;noDrop=false;
+ const a=ans[id];if(a&&a.grid&&P[a.grid]){P[a.grid].shift=a.shift||0;P[a.grid].half=!!a.half;}if(a&&a.drop!=null)dropT=a.drop;if(a&&a.no_drop)noDrop=true;
  $('#t').textContent=tr.title;$('#sub').textContent=id+(a?' · answered: '+(a.grid||'')+(a.bpm?' '+a.bpm+' BPM':''):'');
  const f=x=>x?x.toFixed(1):'–';
  $('#bA').textContent=f(tr.fa)+' BPM'+(tr.rawA&&Math.abs(tr.fa-tr.rawA)>1?` (found ${f(tr.rawA)})`:'');
  $('#bB').textContent=tr.B.length?f(tr.fb)+' BPM'+(tr.rawB&&Math.abs(tr.fb-tr.rawB)>1?` (found ${f(tr.rawB)})`:''):'no grid';
- const bn=$('#banner');const web=tr.web&&tr.web.bpm?`songbpm ${tr.web.bpm} BPM${tr.web.key?', key '+tr.web.key+' '+(tr.web.mode||''):''}`:'no web tempo found';
+ const bn=$('#banner');const web=tr.web&&tr.web.bpm?`${tr.web.src||'songbpm'} ${tr.web.bpm} BPM${tr.web.songbpm&&tr.web.songbpm!=tr.web.bpm?' (songbpm '+tr.web.songbpm+')':''}${tr.web.key?', key '+tr.web.key+' '+(tr.web.mode||''):''}`:'no web tempo found';
  if(tr.status==='down'){bn.className='banner';bn.innerHTML=`<b>Beats settled: ${f(tr.fa)} BPM</b> · A and B put the same beats, only the "one" differs. Check where the one is and pick the grid that has it (or move it with ◀ one ▶).`;}
  else if(tr.status==='ok'){bn.className='banner';bn.innerHTML=`<b>Tempo settled: ${f(tr.fw||tr.fa)} BPM</b> · ${web} · agrees with ${tr.agree.join(' and ')}. Pick the grid on the beat and set the one.`;}
  else{bn.className='banner tempo';bn.innerHTML=`<b>Tempo needs you.</b> A says ${f(tr.fa)}, B says ${f(tr.fb)}, ${web}${tr.fw?' (folded '+f(tr.fw)+')':''}. Pick the grid whose tempo is right, or Neither and type the tempo.`;}
@@ -92,7 +101,7 @@ async function load(){stopAll();buf=null;spec=null;const id=list[i];$('#t').text
  $('#prog').textContent=`${i+1} of ${list.length} · ${done} answered · ${need} need a tempo · ${autoN} settled automatically`;
  if(tr.spec){const s=atob(tr.spec);spec=new Uint8Array(s.length);for(let j=0;j<s.length;j++)spec[j]=s.charCodeAt(j);nfr=spec.length/64;}
  const ab=await (await fetch('/audio/'+id)).arrayBuffer();buf=await ctx.decodeAudioData(ab);
- for(const p of 'AB'){P[p].pos=buf.duration/3;}setActive(active);}
+ const st=dropT!=null?Math.max(0,dropT-6):buf.duration/3;for(const p of 'AB'){P[p].pos=st;}setActive(active);}
 function now(p){return P[p].src?P[p].pos+ctx.currentTime-P[p].t0:P[p].pos;}
 function stop(p){const q=P[p];if(q.src){q.pos=now(p);q.src.stop();q.src=null;}music.gain.cancelScheduledValues(0);music.gain.value=1;}
 function stopAll(){stop('A');stop('B');}
@@ -122,9 +131,11 @@ function draw(p){const cv=$('#c'+p),r=cv.getBoundingClientRect();if(cv.width!==M
  const [b,d]=grid(p);const ds=new Set(d);
  for(const x of b){if(x<t0||x>t+W)continue;const X=(x-t0)*pxs;const dn=ds.has(x);g.strokeStyle=dn?'#ff9f1c':'rgba(255,255,255,0.75)';g.lineWidth=dn?3:1.2;
   g.beginPath();g.moveTo(X,0);g.lineTo(X,h);g.stroke();}
+ if(dropT!=null&&!noDrop&&b.length){const x=b[snapIdx(b,dropT)];if(x>=t0&&x<=t+W){const X=(x-t0)*pxs;g.strokeStyle='#22e08a';g.lineWidth=5;g.beginPath();g.moveTo(X,0);g.lineTo(X,h);g.stroke();g.fillStyle='#22e08a';g.font='bold 13px system-ui';g.fillText('DROP',X+5,15);}}
  g.strokeStyle='#3b82f6';g.lineWidth=2;g.beginPath();g.moveTo(w/2,0);g.lineTo(w/2,h);g.stroke();
  const sk=document.querySelector(`.seek[data-p=${p}]`);if(document.activeElement!==sk)sk.value=Math.round(1000*t/buf.duration);
  $('#t'+p).textContent=fmt(t)+' / '+fmt(buf.duration);
+ if(p==='A')$('#dropInfo').textContent=noDrop?'none (marked no drop)':dropT==null?'not set':`at ${fmt(dropT)} (${dropK===0&&tr.drops.length?({teacher:'structure-model guess',engine:'engine guess',energy:'rough energy guess'}[tr.drop_src]||'guess'):'moved'})`+(tr.drops.length>1?` · ${tr.drops.length} guesses`:'');
  P[p].shift=((P[p].shift+1)%4+4)%4-1;  // only the position within the bar matters: keep it in -1..+2
  $('#s'+p).textContent=(P[p].shift?`one moved ${P[p].shift>0?'+':''}${P[p].shift}`:'')+(P[p].half?' · half beat':'');
  document.querySelector(`.play[data-p=${p}]`).textContent=P[p].src?'Pause':'Play';
@@ -133,14 +144,22 @@ const fmt=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
 function seek(p,s){const was=!!P[p].src;stop(p);P[p].pos=Math.max(0,Math.min(buf.duration-0.5,s));if(was)play(p);}
 async function save(choice){const id=list[i];const body={id,grid:choice,status:tr.status};
  if(choice==='A'||choice==='B'){const [b,d]=grid(choice);body.shift=P[choice].shift;body.half=P[choice].half;
-  body.bpm=+(choice==='A'?tr.fa:tr.fb).toFixed(2);body.labels={beats:b,downbeats:d,bpm:body.bpm,source:choice==='A'?'rekordbox':'beat_this'};}
+  body.bpm=+(choice==='A'?tr.fa:tr.fb).toFixed(2);const dr=(dropT!=null&&!noDrop&&b.length)?b[snapIdx(b,dropT)]:null;body.drop=dr;
+  body.labels={beats:b,downbeats:d,bpm:body.bpm,drop:dr,source:choice==='A'?'rekordbox':'beat_this'};}
  else{const v=parseFloat($('#bpmIn').value);if(v>0)body.bpm=v;}
+ body.no_drop=noDrop;body.drop_guess=tr.drops[0]??null;body.drop_src=tr.drop_src;
  ans[id]=body;await fetch('/api/answer',{method:'POST',body:JSON.stringify(body)});if(i<list.length-1){i++;load();}}
 document.querySelectorAll('.play').forEach(e=>e.onclick=()=>toggle(e.dataset.p));
 document.querySelectorAll('.clk').forEach(e=>e.onclick=()=>{P[e.dataset.p].clicks=!P[e.dataset.p].clicks;});
 document.querySelectorAll('.seek').forEach(e=>e.oninput=()=>{if(buf)seek(e.dataset.p,buf.duration*e.value/1000);});
-document.querySelectorAll('.dl').forEach(e=>e.onclick=()=>{P[e.dataset.p].shift--;setActive(e.dataset.p);});
-document.querySelectorAll('.dr').forEach(e=>e.onclick=()=>{P[e.dataset.p].shift++;setActive(e.dataset.p);});
+function oneMove(p,n){setActive(p);if(dropT!=null&&!noDrop){dropK=-1;moveDrop(n);}else P[p].shift+=n;}
+document.querySelectorAll('.dl').forEach(e=>e.onclick=()=>oneMove(e.dataset.p,-1));
+document.querySelectorAll('.dr').forEach(e=>e.onclick=()=>oneMove(e.dataset.p,1));
+function dropHere(){const b=rawBeats(active);if(!b.length)return;dropT=b[snapIdx(b,now(active)-0.12)];dropK=-1;noDrop=false;}
+function dropGo(){if(dropT!=null)seek(active,Math.max(0,dropT-6));if(!P[active].src)play(active);}
+function dropAlt(){if(!tr.drops.length)return;dropK=(Math.max(dropK,0)+1)%tr.drops.length;dropT=tr.drops[dropK];noDrop=false;seek(active,Math.max(0,dropT-6));}
+$('#dHere').onclick=dropHere;$('#dPrev').onclick=()=>{dropK=-1;moveDrop(-4);};$('#dNext').onclick=()=>{dropK=-1;moveDrop(4);};
+$('#dGo').onclick=dropGo;$('#dAlt').onclick=dropAlt;$('#dNone').onclick=()=>{noDrop=!noDrop;};
 document.querySelectorAll('.half').forEach(e=>e.onclick=()=>{P[e.dataset.p].half=!P[e.dataset.p].half;setActive(e.dataset.p);});
 ['A','B'].forEach(p=>$('#c'+p).onclick=ev=>{setActive(p);});
 $('#useA').onclick=()=>save('A');$('#useB').onclick=()=>save('B');$('#neither').onclick=()=>save('N');
@@ -148,7 +167,9 @@ $('#skip').onclick=()=>{if(i<list.length-1){i++;load();}};$('#prev').onclick=()=
 document.onkeydown=e=>{if(e.target.id==='bpmIn'&&e.key!=='Enter')return;const k=e.key.toLowerCase();
  if(k===' '){e.preventDefault();toggle(active);}else if(k==='tab'){e.preventDefault();setActive(active==='A'?'B':'A');}
  else if(k==='arrowleft')seek(active,now(active)-5);else if(k==='arrowright')seek(active,now(active)+5);
- else if(k==='c')P[active].clicks=!P[active].clicks;else if(k==='[')P[active].shift--;else if(k===']')P[active].shift++;
+ else if(k==='c')P[active].clicks=!P[active].clicks;else if(k==='[')oneMove(active,-1);else if(k===']')oneMove(active,1);
+ else if(k==='m')dropHere();else if(k===',')moveDrop(-4);else if(k==='.')moveDrop(4);else if(k==='<')moveDrop(-16);else if(k==='>')moveDrop(16);
+ else if(k==='g')dropGo();else if(k==='d')dropAlt();else if(k==='x')noDrop=!noDrop;
  else if(k==='\\')P[active].half=!P[active].half;else if(k==='a')save('A');else if(k==='b')save('B');else if(k==='n'||k==='enter'&&e.target.id==='bpmIn')save('N');
  else if(k==='s'){if(i<list.length-1){i++;load();}}};
 ['#volM','#volC','#volD'].forEach(s=>{$(s).oninput=()=>vols(true);$(s).onkeydown=e=>e.stopPropagation();});
