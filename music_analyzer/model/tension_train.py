@@ -78,6 +78,7 @@ def load(path):
     t = {k: d[k] for k in d.files}
     t["id"] = os.path.basename(path)[:-4]
     t["src"] = src_of(t["id"])
+    t["eng"] = os.path.basename(os.path.dirname(path)).endswith("_eng")   # beats from the realtime engine
     t["split"] = str(d["split"])
     t["weight"] = float(d["weight"])
     t["ttd_c"] = T.tt_class(t["ttd"])
@@ -264,11 +265,11 @@ def yd_f(tracks, ys, thr):
 def report(net, sets, dev):
     ys = {k: predict(net, v, dev) for k, v in sets.items()}
 
-    def pick(split, src):
-        z = [(t, y) for t, y in zip(sets[split], ys[split]) if t["src"] == src]
+    def pick(split, src, eng=False):
+        z = [(t, y) for t, y in zip(sets[split], ys[split]) if t["src"] == src and (eng is None or t["eng"] == eng)]
         return [a for a, _ in z], [b for _, b in z]
 
-    vt, vy = pick("val", "rv_")
+    vt, vy = pick("val", "rv_", None)
     thr = best_thr(vt, vy, O_DROP, O_TTD, "drop")
     thr_r = best_thr(vt, vy, O_REL, O_TTR, "rel")
     rec = dict(thr=thr, thr_rel=thr_r, val_drop_f=round(prf(vt, vy, O_DROP, O_TTD, "drop", thr)[0], 3),
@@ -284,6 +285,15 @@ def report(net, sets, dev):
     at, ay = pick("test", "an_")
     rec["an"] = an_scores(at, ay, thr)
     rec["an_lock"] = lock(at, ay, O_TTD, "drop")
+    # The same on the engine's own beats (tension_engine_data.py), when those exist.
+    et, ey = pick("test", "an_", True)
+    if et:
+        rec["an_eng"] = an_scores(et, ey, thr)
+        rec["an_eng_lock"] = lock(et, ey, O_TTD, "drop")
+    et, ey = pick("test", "rv_", True)
+    if et:
+        rec["rv_eng_drop"] = [round(v, 3) for v in prf(et, ey, O_DROP, O_TTD, "drop", thr)]
+        rec["rv_eng_lock"] = lock(et, ey, O_TTD, "drop")
     return rec
 
 
@@ -296,10 +306,11 @@ def main():
     ap.add_argument("--dropout", type=float, default=0.3)
     ap.add_argument("--lr", type=float, default=2e-3)
     ap.add_argument("--out", default=os.path.join(DATA, "models", "tension_v1"))
+    ap.add_argument("--data", default="tension_data", help="comma list of folders under DATA (add tension_data_eng)")
     ap.add_argument("--all-an", action="store_true", help="train on every one of Anhad's drops (no held-out score)")
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
-    tracks = [load(p) for p in sorted(glob.glob(os.path.join(DATA, "tension_data", "*.npz")))]
+    tracks = [load(p) for d in a.data.split(",") for p in sorted(glob.glob(os.path.join(DATA, d, "*.npz")))]
     if a.all_an:
         for t in tracks:
             if t["src"] == "an_":

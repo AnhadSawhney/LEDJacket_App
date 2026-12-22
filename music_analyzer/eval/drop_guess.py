@@ -32,7 +32,7 @@ def run(tid):
     path = json.load(open(os.path.join(RB, tid + ".json")))["path"]
     with tempfile.TemporaryDirectory() as td:
         wav, sc = os.path.join(td, "a.wav"), os.path.join(td, "s.csv")
-        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", path, "-ac", "1", "-ar", "44100", wav], check=True)
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", path, "-ac", "1", "-ar", "48000", wav], check=True)
         subprocess.run([EXE, wav] + ARGS + ["--structure-csv", sc], capture_output=True, timeout=600)
         rows = list(csv.DictReader(open(sc)))
     t = np.array([float(r["beat_time"]) for r in rows])
