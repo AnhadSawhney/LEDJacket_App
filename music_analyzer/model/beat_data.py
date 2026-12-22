@@ -177,22 +177,36 @@ def do_rekordbox():
     """
     sys.path.insert(0, HERE)
     from rekordbox_grids import OUT as RB, fmeasure
+    fj = os.path.join(OUT, "rekordbox_fusion.json")
+    old = json.load(open(fj)) if os.path.exists(fj) else {}
+    rv = os.path.join(DATA, "groundtruth", "beat_review.json")
+    review = json.load(open(rv)) if os.path.exists(rv) else {}
+    excl = os.path.join(DATA, "beat_data_excluded")  # unconfirmed tracks set aside for training
     verdict = {}
     for g in sorted(glob.glob(os.path.join(RB, "*.json"))):
         tid = os.path.basename(g)[:-5]
-        p = next((q for q in (os.path.join(OUT, pre + tid + ".npz") for pre in ("lib_", "lm_")) if os.path.exists(q)), None)
+        p = next((q for q in (os.path.join(dd, pre + tid + ".npz") for dd in (OUT, excl) for pre in ("lib_", "lm_"))
+                  if os.path.exists(q)), None)
         if p is None:
             continue
         d = dict(np.load(p))
         if str(d["src"]).startswith("rekordbox"):
-            verdict[tid] = "already"
+            verdict[tid] = old.get(tid, "already")
+            continue
+        if review.get(tid) == "B" and os.path.dirname(p) == excl:  # heard: Beat This! is right, train on it again
+            os.replace(p, os.path.join(OUT, os.path.basename(p)))
+            verdict[tid] = "review B"
             continue
         r = json.load(open(g))
         rb = np.array(r["beats"]) + RB_SHIFT.get(r["path"].rsplit(".", 1)[-1].lower(), 0.0)
         bt = d["beats"].astype(float)
         ratio = np.median(np.diff(bt)) / np.median(np.diff(rb))
         f = fmeasure(bt, rb[(rb >= bt[0] - 0.1) & (rb <= bt[-1] + 0.1)])
-        if r["bpm_changes"] > 0 or abs(ratio - 1) > 0.03 or f < 0.9:
+        heard = review.get(tid)  # beat_review.py answers: A rekordbox right, B Beat This right, H/N neither
+        if heard in ("B", "H", "N"):
+            verdict[tid] = "review " + heard
+            continue
+        if heard != "A" and (r["bpm_changes"] > 0 or abs(ratio - 1) > 0.03 or f < 0.9):
             verdict[tid] = "disagree ratio %.2f F %.2f" % (ratio, f)
             continue
         downs = d["downs"].astype(float)
