@@ -27,6 +27,11 @@ In PowerShell, from this folder:
 `groundtruth\beat_review_labels\`. New answers do not reach the models by themselves: ask Claude to
 retrain with them.
 
+## Songs settled by djay
+djay_settle.py settles a disputed song when djay Pro's grid matches one of the two grids on both the beats and the
+bars. Those songs leave the list, and their labels say `djay_settled`. Songs you answered are never touched.
+`djay_settle.py --undo` takes them all back.
+
 # Section editor: correcting djay's song structure
 
 Double-click `start_section_review.cmd` in the same folder, or click "section review" at the top of the drop page.

@@ -29,6 +29,7 @@ WEB = os.path.join(DATA, "groundtruth", "web_bpm.json")
 OUT = os.path.join(DATA, "groundtruth", "beat_review_v2.json")
 LAB = os.path.join(DATA, "groundtruth", "beat_review_labels")
 PREFS = os.path.join(DATA, "groundtruth", "beat_review_prefs.json")  # slider settings, kept between runs
+SETTLED = os.path.join(DATA, "groundtruth", "djay_settled.json")  # songs djay_settle.py settled, left out of the list
 RB_SHIFT = 0.012  # same convention as beat_data.RB_SHIFT
 LO, HI = 120.0, 180.0  # the user's music sits here; tempos are doubled or halved into this range
 lock = threading.Lock()
@@ -350,7 +351,11 @@ class H(BaseHTTPRequestHandler):
             web = load_web()
             st, shown, auto = {}, [], 0
             os.makedirs(LAB, exist_ok=True)
+            done, by_djay = answers(), json.load(open(SETTLED)) if os.path.exists(SETTLED) else {}
             for t in get_items():
+                if t in by_djay and t not in done:
+                    auto += 1
+                    continue
                 try:
                     r = resolve(t, web)
                 except Exception:
