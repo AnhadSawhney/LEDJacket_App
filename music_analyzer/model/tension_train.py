@@ -90,7 +90,34 @@ def load(path):
     return t
 
 
-def batch(pools, bs, rng, max_len=1200):
+def count_down(marks):
+    """Class of the beats left until the next mark, for every beat."""
+    j = np.flatnonzero(marks >= 1.0)
+    i = np.arange(len(marks))
+    k = np.searchsorted(j, i)
+    return T.tt_class(np.where(k < len(j), np.append(j, 0)[k] - i, T.TT_NONE))
+
+
+def stretch(t, rng):
+    """The same song with the run-up to one drop longer or shorter: a block of 16 or 32 beats that ends
+    1 to 3 four-bar phrases before the drop, and holds no event itself, is repeated or cut out.
+    The bar and phrase position stay right; the net can no longer count on a usual length."""
+    drops = np.flatnonzero(t["drop"] >= 1.0)
+    if not len(drops):
+        return t
+    e = int(rng.choice(list(drops))) - 16 * rng.randrange(1, 4)
+    s = e - rng.choice((16, 32))
+    if s < 16 or max(t["drop"][s:e].max(), t["rel"][s:e].max()) > 0:
+        return t
+    n = len(t["feat"])
+    mid = [np.arange(s, e)] * rng.choice((0, 2, 2, 3))    # cut out, or played two or three times
+    ix = np.concatenate([np.arange(s)] + mid + [np.arange(e, n)])
+    t = {k: v[ix] if k == "feat" or k in KEYS else v for k, v in t.items()}
+    t["ttd_c"], t["ttr_c"] = count_down(t["drop"]), count_down(t["rel"])
+    return t
+
+
+def batch(pools, bs, rng, max_len=1200, p_stretch=0.0):
     items = []
     for _ in range(bs):
         r, acc = rng.random(), 0.0
@@ -99,6 +126,8 @@ def batch(pools, bs, rng, max_len=1200):
             if r < acc and pools.get(s):
                 break
         t = rng.choice(pools[s] if pools.get(s) else pools["rv_"])
+        if rng.random() < p_stretch:
+            t = stretch(t, rng)
         n = len(t["feat"])
         a = 0 if rng.random() < 0.7 or n < 200 else rng.randrange(0, n - 100)  # sometimes join mid-song
         items.append((t, a, min(n, a + max_len)))
@@ -312,6 +341,7 @@ def main():
     ap.add_argument("--lr", type=float, default=2e-3)
     ap.add_argument("--out", default=os.path.join(DATA, "models", "tension_v1"))
     ap.add_argument("--data", default="tension_data", help="comma list of folders under DATA (add tension_data_eng)")
+    ap.add_argument("--stretch", type=float, default=0.0, help="share of excerpts with a run-up made longer or shorter")
     ap.add_argument("--all-an", action="store_true", help="train on every one of Anhad's drops (no held-out score)")
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
@@ -339,7 +369,7 @@ def main():
     for ep in range(a.epochs):
         agg = {}
         for _ in range(a.steps):
-            x, b = batch(pools, a.bs, rng)
+            x, b = batch(pools, a.bs, rng, p_stretch=a.stretch)
             b = {k: v.to(dev) for k, v in b.items()}
             loss, parts = loss_fn(net(x.to(dev)), b)
             opt.zero_grad()
