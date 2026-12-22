@@ -59,7 +59,10 @@ float music_scalar_value(const std::string& name, const lj::music::MusicState* m
     if (name == "mu_energy") return m->energy;
     if (name == "mu_tension") return m->tension;
     if (name == "mu_release") return m->release;
-    if (name == "mu_drop_eta") return m->neural.time_to_drop;
+    if (name == "mu_drop_eta") return m->anticipation.active ? m->drop_eta() : m->neural.time_to_drop;
+    if (name == "mu_drop_beats") return m->beats_left(m->anticipation.beats_to_drop);
+    if (name == "mu_release_beats") return m->beats_left(m->anticipation.beats_to_release);
+    if (name == "mu_rise") return m->anticipation.tension;
     if (name == "mu_section") return static_cast<float>(m->neural.section);
     if (name == "mu_novelty") return m->novelty;
     if (name == "mu_brightness") return m->brightness;

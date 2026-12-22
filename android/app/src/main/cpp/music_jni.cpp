@@ -16,7 +16,7 @@
 namespace {
 
 constexpr const char* kLogTag = "LEDJacketMusicJNI";
-constexpr int kScalarCount = 52;
+constexpr int kScalarCount = 58;
 
 struct AnalyzerHandle {
     std::unique_ptr<lj::music::Analyzer> analyzer;
@@ -96,8 +96,18 @@ inline void pack_scalars(const lj::music::MusicState& s, float* out) {
     out[i++] = s.neural.active ? 1.0f : 0.0f;
     out[i++] = static_cast<float>(s.neural.section);
     out[i++] = s.neural.drop;
-    out[i++] = s.neural.time_to_drop;
+    // With the tension model loaded its countdown replaces the main model's guess (32 = none in sight).
+    const float eta = s.drop_eta();
+    out[i++] = !s.anticipation.active ? s.neural.time_to_drop : eta >= 0.0f ? eta : 32.0f;
     out[i++] = s.neural.hype;
+
+    // Tension and release (52..57)
+    out[i++] = s.anticipation.active ? 1.0f : 0.0f;
+    out[i++] = s.beats_left(s.anticipation.beats_to_drop);
+    out[i++] = s.anticipation.drop_confidence;
+    out[i++] = s.beats_left(s.anticipation.beats_to_release);
+    out[i++] = s.anticipation.release_confidence;
+    out[i++] = s.anticipation.tension;
 }
 
 AnalyzerHandle* from_handle(jlong handle) {
@@ -202,6 +212,35 @@ Java_com_ledjacket_app_audio_MusicAnalyzerBridge_nativeLoadBeatModel(
         return env->NewStringUTF("");
     }
     __android_log_print(ANDROID_LOG_ERROR, kLogTag, "Failed to load beat model (%s): %s",
+                        path.c_str(), error.c_str());
+    return env->NewStringUTF(error.c_str());
+}
+
+// Tension-and-release model (tension.ljslow): beats until the next drop and section change. Load after the main model.
+JNIEXPORT jstring JNICALL
+Java_com_ledjacket_app_audio_MusicAnalyzerBridge_nativeLoadTensionModel(
+    JNIEnv* env,
+    jobject /*thiz*/,
+    jlong handle,
+    jstring path_j) {
+    auto* ctx = from_handle(handle);
+    if (!ctx || !path_j) return env->NewStringUTF("invalid handle or path");
+
+    const char* path_c = env->GetStringUTFChars(path_j, nullptr);
+    std::string path(path_c ? path_c : "");
+    env->ReleaseStringUTFChars(path_j, path_c);
+
+    std::string error;
+    bool ok = false;
+    {
+        std::lock_guard<std::mutex> lock(ctx->analyzer_mutex);
+        ok = ctx->analyzer->load_tension_model(path, error);
+    }
+    if (ok) {
+        __android_log_print(ANDROID_LOG_INFO, kLogTag, "Loaded tension model: %s", path.c_str());
+        return env->NewStringUTF("");
+    }
+    __android_log_print(ANDROID_LOG_ERROR, kLogTag, "Failed to load tension model (%s): %s",
                         path.c_str(), error.c_str());
     return env->NewStringUTF(error.c_str());
 }

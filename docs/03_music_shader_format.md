@@ -46,6 +46,9 @@ Energy and structure:
 | `mu_tension` | Tension metric, 0 to 1 (rises through a build) |
 | `mu_release` | Impulse that jumps to 1 at a drop or resolution and decays |
 | `mu_drop_eta` | Seconds until the predicted drop, or a negative number when none is predicted |
+| `mu_drop_beats` | Beats until the predicted drop (tension model), or a negative number when none is in sight |
+| `mu_release_beats` | Beats until the next section change of any kind, or a negative number when none is in sight |
+| `mu_rise` | 0 to 1, rises as the predicted drop gets closer. Steps once per beat; for a smooth ramp use `mu_drop_beats` |
 | `mu_section` (`long`) | Section label: intro, verse, build, drop, breakdown, outro, unknown |
 | `mu_section_age` | Seconds since the current section started |
 | `mu_novelty` | How surprising the last moment was compared with the prediction |

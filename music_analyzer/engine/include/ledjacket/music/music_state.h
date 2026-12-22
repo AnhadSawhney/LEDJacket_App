@@ -180,6 +180,20 @@ struct MusicState {
         bool drop_fired = false;              // a drop started on this beat
         bool release_fired = false;           // a section change started on this beat
     } anticipation;
+
+    // Beats left until a count given at anticipation.beat_time, running smoothly between
+    // beats; negative when nothing is in sight.
+    float beats_left(int count) const {
+        if (!anticipation.active || count < 0) return -1.f;
+        // A beat's numbers come out when it ends, so about one beat has gone by the time they arrive.
+        const double left = count - (time - anticipation.beat_time) * bpm / 60.0;
+        return left > 0.0 ? static_cast<float>(left) : 0.f;
+    }
+    // Seconds until the predicted drop; negative when none is predicted.
+    float drop_eta() const {
+        const float b = beats_left(anticipation.beats_to_drop);
+        return b >= 0.f && bpm > 0.f ? b * 60.f / bpm : -1.f;
+    }
 };
 
 }  // namespace lj::music

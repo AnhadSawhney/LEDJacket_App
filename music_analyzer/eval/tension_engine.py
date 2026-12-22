@@ -53,7 +53,11 @@ def run(a, ljslow):
         if kk < 0 or abs(kk - true) > max(1, true // 8):
             break
         lead += 1
-    return dict(id=a["id"], beat=bool(err <= 1.25 * period), bar=bool(err <= 4.2 * period), lead=lead,
+    # A beat's outputs arrive when it ends, so to be in time for the drop the count must be right on the
+    # beat before it: that is the last word the engine gives before the drop plays.
+    due = int(k[j - 1]) if j else -1
+    return dict(id=a["id"], exact=bool(err <= 0.5 * period), due=bool(due == 1), due1=bool(0 <= due <= 2),
+                beat=bool(err <= 1.25 * period), bar=bool(err <= 4.2 * period), lead=lead,
                 per_min=len(fired) / max(t[-1] / 60.0, 1e-3), tempo_ok=bool(abs(np.median(np.diff(t)) / period - 1) < 0.04))
 
 
@@ -75,7 +79,8 @@ def main():
     ok = [r for r in res if "error" not in r]
     lead = np.array([r["lead"] for r in ok])
     print(json.dumps(dict(
-        n=len(ok), errors=len(res) - len(ok), fired_on_beat=round(float(np.mean([r["beat"] for r in ok])), 3),
+        n=len(ok), errors=len(res) - len(ok), **{k: round(float(np.mean([r[k] for r in ok])), 3) for k in ("exact", "due", "due1")},
+        within_1_beat=round(float(np.mean([r["beat"] for r in ok])), 3),
         fired_in_bar=round(float(np.mean([r["bar"] for r in ok])), 3), median_lead_beats=float(np.median(lead)),
         lead_1bar=round(float((lead >= 4).mean()), 3), lead_4bars=round(float((lead >= 16).mean()), 3),
         lead_8bars=round(float((lead >= 32).mean()), 3), fired_per_min=round(float(np.mean([r["per_min"] for r in ok])), 2),

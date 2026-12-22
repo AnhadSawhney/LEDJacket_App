@@ -168,6 +168,13 @@ data class MusicSnapshot(
   val dropProb: Float = 0f,
   val timeToDrop: Float = 32f,
   val hype: Float = 0f,
+  // Tension model: beats until the next drop / section change (-1 = none in sight), and a 0..1 rise into the drop.
+  val anticipationActive: Boolean = false,
+  val beatsToDrop: Float = -1f,
+  val dropConfidence: Float = 0f,
+  val beatsToRelease: Float = -1f,
+  val releaseConfidence: Float = 0f,
+  val rise: Float = 0f,
   val spectrum: List<Float> = emptyList64,
   val chroma: List<Float> = emptyList12,
   val bands: List<Float> = emptyList7,

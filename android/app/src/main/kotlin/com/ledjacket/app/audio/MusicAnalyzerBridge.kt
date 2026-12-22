@@ -58,6 +58,16 @@ class MusicAnalyzerBridge(
         } else {
           Log.e(TAG, "Beat model load error: $beatErr")
         }
+        val tensionErr = try {
+          nativeLoadTensionModel(h, ensureModelExtracted("tension.ljslow").absolutePath)
+        } catch (t: Throwable) {
+          t.message ?: "tension model error"
+        }
+        if (tensionErr.isEmpty()) {
+          modelStatusMessage = modelStatusMessage.replace(" active", " + tension model active")
+        } else {
+          Log.e(TAG, "Tension model load error: $tensionErr")
+        }
       } else {
         modelLoaded = false
         modelStatusMessage = "Load failed: $err"
@@ -147,6 +157,12 @@ class MusicAnalyzerBridge(
       dropProb = scalars[49].coerceIn(0f, 1f),
       timeToDrop = scalars[50],
       hype = scalars[51].coerceIn(0f, 1.5f),
+      anticipationActive = scalars[52] > 0.5f,
+      beatsToDrop = scalars[53],
+      dropConfidence = scalars[54].coerceIn(0f, 1f),
+      beatsToRelease = scalars[55],
+      releaseConfidence = scalars[56].coerceIn(0f, 1f),
+      rise = scalars[57].coerceIn(0f, 1f),
       spectrum = spectrum.toList(),
       chroma = chroma.toList(),
       bands = bands.toList(),
@@ -205,6 +221,7 @@ class MusicAnalyzerBridge(
   private external fun nativeDestroy(handle: Long)
   private external fun nativeLoadModel(handle: Long, path: String): String
   private external fun nativeLoadBeatModel(handle: Long, path: String): String
+  private external fun nativeLoadTensionModel(handle: Long, path: String): String
   private external fun nativeProcessAudio(handle: Long, samples: FloatArray, frames: Int, channels: Int): Boolean
   private external fun nativeReadState(
     handle: Long,
@@ -222,6 +239,6 @@ class MusicAnalyzerBridge(
 
   companion object {
     private const val TAG = "MusicAnalyzerBridge"
-    private const val SCALAR_COUNT = 52
+    private const val SCALAR_COUNT = 58
   }
 }
