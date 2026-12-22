@@ -342,13 +342,14 @@ def main():
     ap.add_argument("--out", default=os.path.join(DATA, "models", "tension_v1"))
     ap.add_argument("--data", default="tension_data", help="comma list of folders under DATA (add tension_data_eng)")
     ap.add_argument("--stretch", type=float, default=0.0, help="share of excerpts with a run-up made longer or shorter")
+    ap.add_argument("--skip", default="", help="comma list of sources to leave out, e.g. ec_")
     ap.add_argument("--all-an", action="store_true", help="train on every one of Anhad's drops (no held-out score)")
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
     tracks = [load(p) for d in a.data.split(",") for p in sorted(glob.glob(os.path.join(DATA, d, "*.npz")))]
     # Where the look-ahead teacher has marked a song (tension_pseudo.py), its marks replace the rule-made ones.
     pl = {t["id"][3:] for t in tracks if t["id"].startswith("pl_")}
-    tracks = [t for t in tracks if t["id"] not in pl]
+    tracks = [t for t in tracks if t["id"] not in pl and t["src"] not in a.skip.split(",")]
     if a.all_an:
         for t in tracks:
             if t["src"] == "an_":
