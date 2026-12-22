@@ -25,7 +25,8 @@ details li{margin:4px 0}
 </style></head><body>
 <div class="top"><div><h1 id="t">loading…</h1><div class="mut" id="sub"></div></div><div style="text-align:right"><div class="mut" id="prog"></div>
 <div class="mut" style="margin-top:6px">Song <input type="range" id="volM" min="0" max="100" value="70" style="width:110px;vertical-align:middle">
-Clicks <input type="range" id="volC" min="0" max="100" value="60" style="width:110px;vertical-align:middle"></div></div></div>
+Clicks <input type="range" id="volC" min="0" max="100" value="60" style="width:110px;vertical-align:middle">
+Duck <input type="range" id="volD" min="0" max="80" value="28" style="width:90px;vertical-align:middle"> <span id="duckV" style="display:inline-block;width:48px"></span></div></div></div>
 <div class="banner" id="banner"></div>
 <div class="panels">
  <div class="pn" id="pA"><h2><span>A · rekordbox</span><span class="mut" id="bA"></span></h2><canvas id="cA"></canvas>
@@ -60,8 +61,10 @@ const $=s=>document.querySelector(s);
 let list=[],status={},ans={},i=0,tr=null,buf=null,spec=null,nfr=0,active='A';
 const ctx=new AudioContext();const music=ctx.createGain();const musicVol=ctx.createGain();const clickVol=ctx.createGain();
 music.connect(musicVol).connect(ctx.destination);clickVol.connect(ctx.destination);
-function vols(){musicVol.gain.value=Math.pow($('#volM').value/100,2);clickVol.gain.value=Math.pow($('#volC').value/100,2)*2;
- localStorage.setItem('vols',$('#volM').value+','+$('#volC').value);}
+let duck=0.72,prefT=0;
+function vols(save){musicVol.gain.value=Math.pow($('#volM').value/100,2);clickVol.gain.value=Math.pow($('#volC').value/100,2)*2;
+ duck=1-$('#volD').value/100;$('#duckV').textContent=$('#volD').value==0?'off':(-20*Math.log10(duck)).toFixed(1)+' dB';
+ if(save){clearTimeout(prefT);prefT=setTimeout(()=>fetch('/api/prefs',{method:'POST',body:JSON.stringify({song:+$('#volM').value,click:+$('#volC').value,duck:+$('#volD').value})}),300);}}
 const P={A:{pos:0,t0:0,src:null,clicks:true,shift:0,half:false,next:0},B:{pos:0,t0:0,src:null,clicks:true,shift:0,half:false,next:0}};
 let autoN=0;
 async function init(){const r=await (await fetch('/api/list')).json();list=r.items;status=r.status;ans=r.answers;autoN=r.auto;
@@ -101,7 +104,7 @@ function sched(){for(const p of 'AB'){const q=P[p];if(!q.src||!q.clicks)continue
 function click(at,down){const o=ctx.createOscillator(),g=ctx.createGain();o.frequency.value=down?1760:1050;
  g.gain.setValueAtTime(0,at);g.gain.linearRampToValueAtTime(down?0.55:0.35,at+0.002);g.gain.exponentialRampToValueAtTime(0.001,at+0.045);
  o.connect(g).connect(clickVol);o.start(at);o.stop(at+0.05);
- const m=music.gain;m.setValueAtTime(1,Math.max(ctx.currentTime,at-0.004));m.linearRampToValueAtTime(0.72,at);m.linearRampToValueAtTime(1,at+0.09);}
+ const m=music.gain;m.setValueAtTime(1,Math.max(ctx.currentTime,at-0.004));m.linearRampToValueAtTime(duck,at);m.linearRampToValueAtTime(1,at+0.09);}
 function setActive(p){active=p;$('#pA').classList.toggle('active',p==='A');$('#pB').classList.toggle('active',p==='B');}
 function frame(){for(const p of 'AB')draw(p);requestAnimationFrame(frame);}
 const W=3.0;
@@ -147,7 +150,7 @@ document.onkeydown=e=>{if(e.target.id==='bpmIn'&&e.key!=='Enter')return;const k=
  else if(k==='c')P[active].clicks=!P[active].clicks;else if(k==='[')P[active].shift--;else if(k===']')P[active].shift++;
  else if(k==='\\')P[active].half=!P[active].half;else if(k==='a')save('A');else if(k==='b')save('B');else if(k==='n'||k==='enter'&&e.target.id==='bpmIn')save('N');
  else if(k==='s'){if(i<list.length-1){i++;load();}}};
-{const s=(localStorage.getItem('vols')||'').split(',');if(s.length===2){$('#volM').value=s[0];$('#volC').value=s[1];}}
-$('#volM').oninput=vols;$('#volC').oninput=vols;vols();
+['#volM','#volC','#volD'].forEach(s=>{$(s).oninput=()=>vols(true);$(s).onkeydown=e=>e.stopPropagation();});
+fetch('/api/prefs').then(r=>r.json()).then(p=>{if(p.song!=null)$('#volM').value=p.song;if(p.click!=null)$('#volC').value=p.click;if(p.duck!=null)$('#volD').value=p.duck;vols(false);}).catch(()=>vols(false));
 init();
 </script></body></html>

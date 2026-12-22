@@ -28,6 +28,7 @@ RB = os.path.join(DATA, "groundtruth", "rekordbox_grids")
 WEB = os.path.join(DATA, "groundtruth", "web_bpm.json")
 OUT = os.path.join(DATA, "groundtruth", "beat_review_v2.json")
 LAB = os.path.join(DATA, "groundtruth", "beat_review_labels")
+PREFS = os.path.join(DATA, "groundtruth", "beat_review_prefs.json")  # slider settings, kept between runs
 RB_SHIFT = 0.012  # same convention as beat_data.RB_SHIFT
 LO, HI = 120.0, 180.0  # the user's music sits here; tempos are doubled or halved into this range
 lock = threading.Lock()
@@ -198,6 +199,8 @@ class H(BaseHTTPRequestHandler):
         p = unquote(self.path)
         if p == "/":
             return self.send(PAGE(), "text/html; charset=utf-8")
+        if p == "/api/prefs":
+            return self.send(json.load(open(PREFS)) if os.path.exists(PREFS) else {})
         if p == "/api/list":
             web = load_web()
             st, shown, auto = {}, [], 0
@@ -240,6 +243,9 @@ class H(BaseHTTPRequestHandler):
         self.send({"error": "not found"}, code=404)
 
     def do_POST(self):
+        if self.path == "/api/prefs":
+            json.dump(json.loads(self.rfile.read(int(self.headers["Content-Length"]))), open(PREFS, "w"))
+            return self.send({"ok": True})
         if self.path != "/api/answer":
             return self.send({"error": "not found"}, code=404)
         r = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
