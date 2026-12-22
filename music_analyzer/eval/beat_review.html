@@ -23,7 +23,9 @@ details li{margin:4px 0}
 .dec{display:flex;gap:10px;align-items:center;margin:14px 0;flex-wrap:wrap}
 #bpmIn{width:80px;font:inherit;padding:6px;background:#26292f;color:var(--fg);border:1px solid #444;border-radius:6px}
 </style></head><body>
-<div class="top"><div><h1 id="t">loading…</h1><div class="mut" id="sub"></div></div><div class="mut" id="prog"></div></div>
+<div class="top"><div><h1 id="t">loading…</h1><div class="mut" id="sub"></div></div><div style="text-align:right"><div class="mut" id="prog"></div>
+<div class="mut" style="margin-top:6px">Song <input type="range" id="volM" min="0" max="100" value="70" style="width:110px;vertical-align:middle">
+Clicks <input type="range" id="volC" min="0" max="100" value="60" style="width:110px;vertical-align:middle"></div></div></div>
 <div class="banner" id="banner"></div>
 <div class="panels">
  <div class="pn" id="pA"><h2><span>A · rekordbox</span><span class="mut" id="bA"></span></h2><canvas id="cA"></canvas>
@@ -56,7 +58,10 @@ details li{margin:4px 0}
 <script>
 const $=s=>document.querySelector(s);
 let list=[],status={},ans={},i=0,tr=null,buf=null,spec=null,nfr=0,active='A';
-const ctx=new AudioContext();const music=ctx.createGain();music.connect(ctx.destination);
+const ctx=new AudioContext();const music=ctx.createGain();const musicVol=ctx.createGain();const clickVol=ctx.createGain();
+music.connect(musicVol).connect(ctx.destination);clickVol.connect(ctx.destination);
+function vols(){musicVol.gain.value=Math.pow($('#volM').value/100,2);clickVol.gain.value=Math.pow($('#volC').value/100,2)*2;
+ localStorage.setItem('vols',$('#volM').value+','+$('#volC').value);}
 const P={A:{pos:0,t0:0,src:null,clicks:true,shift:0,half:false,next:0},B:{pos:0,t0:0,src:null,clicks:true,shift:0,half:false,next:0}};
 let autoN=0;
 async function init(){const r=await (await fetch('/api/list')).json();list=r.items;status=r.status;ans=r.answers;autoN=r.auto;
@@ -77,6 +82,8 @@ async function load(){stopAll();buf=null;spec=null;const id=list[i];$('#t').text
  if(tr.status==='down'){bn.className='banner';bn.innerHTML=`<b>Beats settled: ${f(tr.fa)} BPM</b> · A and B put the same beats, only the "one" differs. Check where the one is and pick the grid that has it (or move it with ◀ one ▶).`;}
  else if(tr.status==='ok'){bn.className='banner';bn.innerHTML=`<b>Tempo settled: ${f(tr.fw||tr.fa)} BPM</b> · ${web} · agrees with ${tr.agree.join(' and ')}. Pick the grid on the beat and set the one.`;}
  else{bn.className='banner tempo';bn.innerHTML=`<b>Tempo needs you.</b> A says ${f(tr.fa)}, B says ${f(tr.fb)}, ${web}${tr.fw?' (folded '+f(tr.fw)+')':''}. Pick the grid whose tempo is right, or Neither and type the tempo.`;}
+ const q=encodeURIComponent(tr.title.replace(/\[[^\]]*\]/g,''));
+ bn.innerHTML+=` <span class="mut">· look it up: <a style="color:#9cf" target="_blank" href="https://www.beatport.com/search/tracks?q=${q}">Beatport</a>${tr.web&&tr.web.url?` · <a style="color:#9cf" target="_blank" href="${tr.web.url}">songbpm</a>`:''}</span>`;
  $('#tempoBox').style.display=tr.status==='tempo'?'inline':'none';$('#bpmIn').value='';
  const done=Object.keys(ans).length,need=list.filter(x=>status[x]==='tempo').length;
  $('#prog').textContent=`${i+1} of ${list.length} · ${done} answered · ${need} need a tempo · ${autoN} settled automatically`;
@@ -93,7 +100,7 @@ function sched(){for(const p of 'AB'){const q=P[p];if(!q.src||!q.clicks)continue
  for(const x of b){if(x<q.next||x<t||x>=ahead)continue;click(q.t0+(x-q.pos),ds.has(x));}q.next=ahead;}}
 function click(at,down){const o=ctx.createOscillator(),g=ctx.createGain();o.frequency.value=down?1760:1050;
  g.gain.setValueAtTime(0,at);g.gain.linearRampToValueAtTime(down?0.55:0.35,at+0.002);g.gain.exponentialRampToValueAtTime(0.001,at+0.045);
- o.connect(g).connect(ctx.destination);o.start(at);o.stop(at+0.05);
+ o.connect(g).connect(clickVol);o.start(at);o.stop(at+0.05);
  const m=music.gain;m.setValueAtTime(1,Math.max(ctx.currentTime,at-0.004));m.linearRampToValueAtTime(0.72,at);m.linearRampToValueAtTime(1,at+0.09);}
 function setActive(p){active=p;$('#pA').classList.toggle('active',p==='A');$('#pB').classList.toggle('active',p==='B');}
 function frame(){for(const p of 'AB')draw(p);requestAnimationFrame(frame);}
@@ -140,5 +147,7 @@ document.onkeydown=e=>{if(e.target.id==='bpmIn'&&e.key!=='Enter')return;const k=
  else if(k==='c')P[active].clicks=!P[active].clicks;else if(k==='[')P[active].shift--;else if(k===']')P[active].shift++;
  else if(k==='\\')P[active].half=!P[active].half;else if(k==='a')save('A');else if(k==='b')save('B');else if(k==='n'||k==='enter'&&e.target.id==='bpmIn')save('N');
  else if(k==='s'){if(i<list.length-1){i++;load();}}};
+{const s=(localStorage.getItem('vols')||'').split(',');if(s.length===2){$('#volM').value=s[0];$('#volC').value=s[1];}}
+$('#volM').oninput=vols;$('#volC').oninput=vols;vols();
 init();
 </script></body></html>
