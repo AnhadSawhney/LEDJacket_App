@@ -49,3 +49,31 @@ against listeners' "drop" comments.
 
 Put `music.ljnet` next to `music_viewer.exe` (or pass `--model`) and the viewer shows a
 Model lane: stem levels, hype, "drop coming" and the section band.
+
+## Tension and release (when will the next drop come)
+
+A second, small net that takes one step per beat and counts down to the next drop and the next
+section change, up to 128 beats ahead. Its output is `MusicState::anticipation`; shaders get
+`mu_drop_beats`, `mu_release_beats` and `mu_rise`.
+
+1. `tension_data.py`: targets per beat from every labelled source (its docstring lists them).
+2. `tension_pseudo.py train|label`: a look-ahead teacher, never shipped, that marks drops in the library.
+3. `tension_engine_data.py`: the same songs again on the realtime engine's own beats.
+4. `tension_train.py --epochs 90 --hidden 192 --skip ec_ --data tension_data,tension_data_eng --out <dir>`
+5. `export_tension.py <dir>/best.pt tension.ljslow`, then `check_tension.py` (C++ against PyTorch).
+6. `tension_eval.py <dir>` scores the net; `../eval/tension_engine.py tension.ljslow test` runs the
+   real engine on Anhad's held-out drops. Use the second one to choose a model.
+
+Results on those 47 held-out drops, real engine. "Before" = the count is exactly right on the beat
+before the drop, which is what timed visuals need. One song is 2 points, so small gaps mean nothing.
+
+| Model | Exact beat | Before | 4 bars ahead | |
+| :--- | :--- | :--- | :--- | :--- |
+| v2 | 62 % | 60 % | 34 % | first version |
+| **v6b** | **83 %** | **64 %** | **60 %** | hidden 192; in the phone app |
+| v8 | 75 % | 66 % | 57 % | plus 296 EDM-CUE songs |
+| v9 | 75 % | 57 % | 43 % | run-ups stretched or cut (`--stretch 0.5`) |
+| v10 | 83 % | 66 % | 57 % | all songs on engine beats |
+
+Weak spot: hard techno (`hardtechno_check.py`, 68 drops named by one DJ, test only). 16 beats
+before a drop, v6b expects it too soon 54 % of the time, against 2 % on Anhad's songs.
