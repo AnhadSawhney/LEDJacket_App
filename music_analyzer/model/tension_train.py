@@ -35,7 +35,7 @@ import tension_data as T
 DATA = T.B.DATA
 N_TT = T.N_TT
 O_DROP, O_REL, O_BUILD, O_TTD, O_TTR, N_OUT = 6, 7, 8, 9, 9 + N_TT, 9 + 2 * N_TT
-SRC_P = (("an_", 0.15), ("rv_", 0.3), ("yd_", 0.1), ("lib", 0.45))
+SRC_P = (("an_", 0.15), ("rv_", 0.3), ("yd_", 0.1), ("ec_", 0.1), ("lib", 0.35))
 KEYS = ("section", "drop", "rel", "build", "ttd", "ttr", "m_drop", "m_rel", "m_build", "m_ttd", "m_ttr")
 CLOCK = (16, 32, 64, 128)  # phrase clocks, in beats
 BAR0 = 78                  # first of the four bar-position features (slow_dataset.beat_features)
@@ -72,7 +72,7 @@ class TensionNet(nn.Module):
 
 
 def src_of(tid):
-    return tid[:3] if tid[:3] in ("an_", "rv_", "yd_") else "lib"
+    return tid[:3] if tid[:3] in ("an_", "rv_", "yd_", "ec_") else "lib"
 
 
 def load(path):
