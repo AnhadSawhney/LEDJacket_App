@@ -137,6 +137,13 @@ def resolve(tid, web):
         status = "auto" if down_same else "down"
         return {"A": A, "Ad": Ad, "B": B, "Bd": Bd, "fa": fa, "fb": fb, "fw": fw, "rawA": bpm_of(a), "rawB": bpm_of(b),
                 "web": w, "status": status, "agree": ["A", "B"], "why": "grids match after folding", "path": g["path"]}
+    # Produced music is almost always at a whole-number tempo: when the two differ by under 1 BPM,
+    # the one sitting on an integer is right (Anhad's rule).
+    if len(b) and abs(fa - fb) < 1:
+        ints = [x for x, f in (("A", fa), ("B", fb)) if abs(f - round(f)) < 0.05]
+        if len(ints) == 1:
+            return {"A": A, "Ad": Ad, "B": B, "Bd": Bd, "fa": fa, "fb": fb, "fw": fw, "rawA": bpm_of(a), "rawB": bpm_of(b),
+                    "web": w, "status": "ok", "agree": ints, "why": "whole-number tempo", "path": g["path"]}
     if fw:
         agree = [x for x, f in (("A", fa), ("B", fb)) if close(f, fw)]
         status = "ok" if agree else "tempo"

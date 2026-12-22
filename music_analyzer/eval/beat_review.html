@@ -85,6 +85,7 @@ async function load(){stop();buf=null;spec=null;wave=null;const id=list[i];$('#t
  for(const p of 'AB'){G[p].shift=0;G[p].half=false;}
  dropK=0;dropT=(tr.drops&&tr.drops.length)?tr.drops[0]:null;noDrop=false;noTempo=false;
  const a=ans[id];if(a&&a.grid&&G[a.grid]){G[a.grid].shift=a.shift||0;G[a.grid].half=!!a.half;setGrid(a.grid);}if(a&&a.drop!=null)dropT=a.drop;if(a&&a.no_drop)noDrop=true;if(a&&a.grid==='N')noTempo=true;
+ if(!a&&tr.agree&&tr.agree.length===1)setGrid(tr.agree[0]);
  if(!tr.B.length)setGrid('A');
  $('#t').textContent=tr.title;$('#sub').textContent=id+(a?' · answered: '+(a.grid||'')+(a.bpm?' '+a.bpm+' BPM':''):'');
  const f=x=>x?x.toFixed(1):'–';
@@ -92,6 +93,7 @@ async function load(){stop();buf=null;spec=null;wave=null;const id=list[i];$('#t
  $('#bB').textContent=tr.B.length?f(tr.fb)+(tr.rawB&&Math.abs(tr.fb-tr.rawB)>1?` (found ${f(tr.rawB)})`:''):'no grid';
  const bn=$('#banner');const web=tr.web&&tr.web.bpm?`${tr.web.src||'songbpm'} ${tr.web.bpm} BPM${tr.web.songbpm&&tr.web.songbpm!=tr.web.bpm?' (songbpm '+tr.web.songbpm+')':''}${tr.web.key?', key '+tr.web.key+' '+(tr.web.mode||''):''}`:'no web tempo found';
  if(tr.status==='down'){bn.className='banner';bn.innerHTML=`<b>Beats settled: ${f(tr.fa)} BPM</b> · A and B put the same beats, only the "one" differs. Set the drop and the one follows.`;}
+ else if(tr.status==='ok'&&tr.why==='whole-number tempo'){const g0=tr.agree[0];bn.className='banner';bn.innerHTML=`<b>Tempo settled: ${f(g0==='A'?tr.fa:tr.fb)} BPM</b> (grid ${g0} is on a whole number; the other is under 1 BPM off) · ${web}.`;}
  else if(tr.status==='ok'){bn.className='banner';bn.innerHTML=`<b>Tempo settled: ${f(tr.fw||tr.fa)} BPM</b> · ${web} · agrees with ${tr.agree.join(' and ')}. Pick the grid on the beat and set the drop.`;}
  else{bn.className='banner tempo';bn.innerHTML=`<b>Tempo needs you.</b> A says ${f(tr.fa)}, B says ${f(tr.fb)}, ${web}${tr.fw?' (folded '+f(tr.fw)+')':''}. Pick the grid whose tempo is right, or Neither and type the tempo.`;}
  const q=encodeURIComponent(tr.title.replace(/\[[^\]]*\]/g,''));
