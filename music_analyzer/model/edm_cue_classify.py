@@ -4,6 +4,7 @@ EDM-CUE (ETH-DISCO) is four DJs' rekordbox libraries: exact beat grids and hand-
 but no names on the cues. The DJ already says WHERE something changes; the look-ahead teacher
 (tension_pseudo.py) says WHAT: a drop, a break, a build-up, or just the next phrase.
 
+python edm_cue_classify.py refs                 beats for newly fetched audio
 python edm_cue_classify.py features [workers]   per-beat features on the DJ's grid
 python edm_cue_classify.py classify             check on expert labels, then cues.json
 python edm_cue_classify.py export               training targets for tension_train.py
@@ -26,6 +27,7 @@ import tension_data as T  # noqa: E402
 
 EC = os.path.join(T.GT, "edm_cue")
 CACHE = os.path.join(EC, "features")
+REFS = os.path.join(EC, "refs")
 OUT = os.path.join(EC, "cues.json")
 SEC = ("none", "intro", "build", "drop", "break", "outro")
 
@@ -41,8 +43,14 @@ def _job(it):
     if os.path.exists(fp):
         return tid, None
     try:
-        import eval as E
-        ref = E.edmcue_ref(it, {})
+        rp = os.path.join(REFS, tid + ".json")
+        if os.path.exists(rp):
+            ref = json.load(open(rp))
+        else:
+            import eval as E
+            if not os.path.exists(E.wav_path(it)):
+                return tid, "no beats yet"
+            ref = E.edmcue_ref(it, {})
         if not ref["usable"]:
             return tid, "grid does not fit (%.2f)" % ref["grid_fit"]
         g = it["grid"]
@@ -59,6 +67,34 @@ def _job(it):
         return tid, None
     except Exception as e:
         return tid, repr(e)
+
+
+def refs():
+    """The DJ's grid placed on each upload with offline Beat This! beats (GPU, one song at a time).
+    The decoded audio is only kept while a song is being read: all of them would fill the disk."""
+    import eval as E
+    os.makedirs(REFS, exist_ok=True)
+    its = [i for i in E.items() if i["id"].startswith("ec_")]
+    its = [i for i in its if not os.path.exists(os.path.join(REFS, i["id"][3:] + ".json"))]
+    print(len(its), "to do", flush=True)
+    bad = 0
+    for n, it in enumerate(its, 1):
+        wav, made = E.wav_path(it), False
+        try:
+            if not os.path.exists(wav):
+                made = True
+                E.decode(it["audio"], wav)
+            ref = E.edmcue_ref(it, {})
+            json.dump(ref, open(os.path.join(REFS, it["id"][3:] + ".json"), "w"))
+        except Exception as e:
+            bad += 1
+            print(it["id"], repr(e)[:150], flush=True)
+        finally:
+            if made and os.path.exists(wav):
+                os.remove(wav)
+        if n % 20 == 0:
+            print(n, "of", len(its), "errors", bad, flush=True)
+    print("done", len(its), "errors", bad, flush=True)
 
 
 def features(workers):
@@ -213,4 +249,4 @@ def export():
 
 
 if __name__ == "__main__":
-    {"features": lambda: features(int(sys.argv[2]) if len(sys.argv) > 2 else 6), "classify": classify, "export": export}[sys.argv[1]]()
+    {"refs": refs, "features": lambda: features(int(sys.argv[2]) if len(sys.argv) > 2 else 6), "classify": classify, "export": export}[sys.argv[1]]()
