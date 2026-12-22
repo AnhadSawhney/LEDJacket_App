@@ -338,10 +338,14 @@ class H(BaseHTTPRequestHandler):
 
     def do_GET(self):
         p = unquote(self.path)
-        if p == "/":
+        if p in ("/", "/check"):
             return self.send(PAGE(), "text/html; charset=utf-8")
         if p == "/sections" or p.startswith("/api/sec/"):
             return section_review.get(self, p)
+        if p == "/api/check/list":
+            return self.send(djay_check.listing())
+        if p == "/api/check/result":
+            return self.send(djay_check.result())
         if p == "/api/bp_todo":
             db = json.load(open(BP, encoding="utf-8")) if os.path.exists(BP) else {}
             return self.send([t for t in bp_tracks() if t["id"] not in db])
@@ -371,9 +375,11 @@ class H(BaseHTTPRequestHandler):
                 else:
                     shown.append(t)
             return self.send({"items": shown, "status": st, "answers": answers(), "web_n": len(web), "auto": auto})
-        if p.startswith("/api/track/"):
+        if p.startswith(("/api/track/", "/api/check/track/")):
             tid = os.path.basename(p)
             r = resolve(tid, load_web())
+            if p.startswith("/api/check/"):
+                r = djay_check.blind(tid, r)
             sp = None
             q = npz_for(tid)
             if q:
@@ -424,9 +430,11 @@ class H(BaseHTTPRequestHandler):
         if self.path == "/api/prefs":
             json.dump(json.loads(self.rfile.read(int(self.headers["Content-Length"]))), open(PREFS, "w"))
             return self.send({"ok": True})
-        if self.path != "/api/answer":
+        if self.path not in ("/api/answer", "/api/check/answer"):
             return self.send({"error": "not found"}, code=404)
         r = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        if self.path == "/api/check/answer":
+            r = djay_check.unblind(r)
         with lock:
             a = answers()
             lab = r.pop("labels", None)
@@ -442,6 +450,7 @@ class H(BaseHTTPRequestHandler):
 
 
 sys.modules.setdefault("beat_review", sys.modules[__name__])  # section_review imports this module back
+import djay_check  # noqa: E402
 import section_review  # noqa: E402
 
 if __name__ == "__main__":

@@ -32,6 +32,9 @@ djay_settle.py settles a disputed song when djay Pro's grid matches one of the t
 bars. Those songs leave the list, and their labels say `djay_settled`. Songs you answered are never touched.
 `djay_settle.py --undo` takes them all back.
 
+To check them by ear, `djay_check.py` draws 20 random ones that were settled in rekordbox's favour, and `/check` in the
+review tool (`start_review.cmd check`) shows them blind: the grids are in random order and unnamed until all are done.
+
 # Section editor: correcting djay's song structure
 
 Double-click `start_section_review.cmd` in the same folder, or click "section review" at the top of the drop page.
