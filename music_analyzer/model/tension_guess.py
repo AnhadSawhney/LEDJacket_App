@@ -2,7 +2,7 @@
 
 For every song in the review list: per-beat features on the grid the tool trusts most, the
 net's drop output, and its strongest peaks. Written to groundtruth/drop_guess_tension.json as
-{id: {"drops": [seconds, strongest first], "p": [...], "grid": "A"|"B"}}. Features are kept in
+{id: {"drops": [seconds, best guess first], "p": [...], "grid": "A"|"B"}}. Features are kept in
 DATA/tension_review/ so a new model only needs the fast part.
 
 python tension_guess.py <model dir> [workers]
@@ -21,6 +21,7 @@ import tension_data as T  # noqa: E402
 
 CACHE = os.path.join(T.B.DATA, "tension_review")
 OUT = os.path.join(T.GT, "drop_guess_tension.json")
+SURE = 0.9
 
 
 def feats(tid):
@@ -82,18 +83,26 @@ def main(model_dir, workers=6):
     ids = [i for i in R.ITEMS]
     bad = cache(ids, workers)
     ck = torch.load(os.path.join(model_dir, "best.pt"), map_location="cpu", weights_only=False)
-    net = M.TensionNet(ck["n_in"], ck["hidden"])
+    if "hidden" in ck:
+        net = M.TensionNet(ck["n_in"], ck["hidden"])
+    else:                           # the look-ahead teacher: the tool may use the whole song
+        import tension_pseudo
+        net = tension_pseudo.Teacher(ck["n_in"])
     net.load_state_dict(ck["state"])
-    net.eval()
+    dev = "cuda" if torch.cuda.is_available() else "cpu"
+    torch.set_num_threads(2)
+    net.eval().to(dev)
     out = {}
     for tid in ids:
         if tid in bad:
             continue
         feat, bt, g = feats(tid)
         with torch.no_grad():
-            y = net(torch.from_numpy(M.with_clock(feat, 0))[None])[0].numpy()
+            y = net(torch.from_numpy(M.with_clock(feat, 0))[None].to(dev))[0].cpu().numpy()
         p = M.sig(y[:, M.O_DROP])
         pk = M.nms(p, 0.2, gap=16)[:5]
+        # He marks a song's first drop, not its strongest: sure ones in song order, then the rest by strength.
+        pk = sorted(i for i in pk if p[i] >= SURE) + [i for i in pk if p[i] < SURE]
         out[tid] = {"drops": [round(float(bt[i]), 3) for i in pk], "p": [round(float(p[i]), 3) for i in pk], "grid": g}
     json.dump(out, open(OUT, "w"))
     print("done", len(out), "errors", len(bad), list(bad.items())[:3], flush=True)
