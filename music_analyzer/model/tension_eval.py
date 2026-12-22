@@ -74,7 +74,7 @@ def main(model_dir, temper=1.0, data="tension_data,tension_data_eng"):
     test = [t for t in tracks if t["split"] == "test"]
     dev = "cuda" if torch.cuda.is_available() else "cpu"
     ys = M.predict(net.to(dev), test, dev)
-    for src, eng in (("an_", False), ("an_", True), ("rv_", False), ("rv_", True)):
+    for src, eng in (("an_", False), ("an_", True), ("ht_", False), ("rv_", False), ("rv_", True)):
         z = [(t, y) for t, y in zip(test, ys) if t["src"] == src and t["eng"] == eng]
         if not z:
             continue

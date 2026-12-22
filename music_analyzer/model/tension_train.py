@@ -72,7 +72,7 @@ class TensionNet(nn.Module):
 
 
 def src_of(tid):
-    return tid[:3] if tid[:3] in ("an_", "rv_", "yd_", "ec_") else "lib"
+    return tid[:3] if tid[:3] in ("an_", "rv_", "yd_", "ec_", "ht_") else "lib"
 
 
 def load(path):
