@@ -88,6 +88,14 @@ public:
     // model's beat and downbeat outputs. Needs load_model() first.
     bool load_beat_model(const std::string& path, std::string& error);
 
+    // Load the tension-and-release model (.ljslow from music_analyzer/model/export_tension.py).
+    // Needs the fast model too. Fills state().anticipation once per beat.
+    bool load_tension_model(const std::string& path, std::string& error);
+    // The tension model's last feature row and raw outputs, with their lengths, or nullptr.
+    // For checking the C++ side against music_analyzer/model/check_tension.py.
+    const float* tension_features(int* n = nullptr) const;
+    const float* tension_outputs(int* n = nullptr) const;
+
     // The feature row the structure model saw on its last step (95 values), or nullptr.
     // For checking the C++ features against music_analyzer/model/slow_dataset.py.
     const float* structure_features() const;

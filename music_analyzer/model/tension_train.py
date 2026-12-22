@@ -1,0 +1,347 @@
+"""Train and score the tension-and-release net on DATA/tension_data/*.npz (tension_data.py).
+
+One step per beat, causal GRU, whole songs; the same 95 per-beat features and the same
+shape as the slow net, so the C++ runtime is shared. Outputs per beat:
+
+  0..5    section (silence / intro / build / drop / break / outro)
+  6       a drop starts at this beat
+  7       any release (section change) at this beat
+  8       inside a build-up
+  9..26   beats until the next drop, 18 classes (tension_data.TT_EDGES)
+  27..44  beats until the next release, same classes
+
+Scores, all causal:
+  an    Anhad's held-out drops: is the top peak / a top-3 peak / any peak on his beat, and the
+        countdown at 16, 8, 4, 2, 1 bars out
+  rv    Raveform fold 0: drop and release F-measure within one beat, countdown accuracy
+  yd    Yadati test third: drop F-measure within 3 s (comparable with slow_train.py)
+
+python tension_train.py [--epochs 60] [--out DATA/models/tension_v1]
+"""
+import argparse
+import glob
+import hashlib
+import json
+import os
+import random
+
+import numpy as np
+import torch
+import torch.nn as nn
+import torch.nn.functional as Fn
+
+import tension_data as T
+
+DATA = T.B.DATA
+N_TT = T.N_TT
+O_DROP, O_REL, O_BUILD, O_TTD, O_TTR, N_OUT = 6, 7, 8, 9, 9 + N_TT, 9 + 2 * N_TT
+SRC_P = (("an_", 0.2), ("rv_", 0.35), ("yd_", 0.15), ("lib", 0.3))
+KEYS = ("section", "drop", "rel", "build", "ttd", "ttr", "m_drop", "m_rel", "m_build", "m_ttd", "m_ttr")
+CLOCK = (16, 32, 64, 128)  # phrase clocks, in beats
+
+
+def clock(n, offset):
+    """A free-running beat counter as sin/cos at phrase lengths. Its phase is arbitrary (the net
+    is trained and scored with a random offset), so the net has to notice where changes fall on
+    it, and can then hold that phase instead of counting 32 beats in its own state."""
+    i = np.arange(n, dtype=np.float64) + offset
+    return np.concatenate([[np.sin(2 * np.pi * i / p), np.cos(2 * np.pi * i / p)] for p in CLOCK]).T.astype(np.float32)
+
+
+def with_clock(feat, offset):
+    return np.concatenate([feat, clock(len(feat), offset)], 1)
+
+
+def eval_offset(tid):
+    return int(hashlib.md5(tid.encode()).hexdigest(), 16) % 128
+
+
+class TensionNet(nn.Module):
+    def __init__(self, n_in, hidden=128, proj=96, p_drop=0.0):
+        super().__init__()
+        self.do = nn.Dropout(p_drop)
+        self.inp = nn.Linear(n_in, proj)
+        self.gru = nn.GRU(proj, hidden, batch_first=True)
+        self.out = nn.Linear(hidden, N_OUT)
+
+    def forward(self, x):
+        h, _ = self.gru(self.do(torch.relu(self.inp(x))))
+        return self.out(self.do(h))
+
+
+def src_of(tid):
+    return tid[:3] if tid[:3] in ("an_", "rv_", "yd_") else "lib"
+
+
+def load(path):
+    d = np.load(path, allow_pickle=True)
+    t = {k: d[k] for k in d.files}
+    t["id"] = os.path.basename(path)[:-4]
+    t["src"] = src_of(t["id"])
+    t["split"] = str(d["split"])
+    t["weight"] = float(d["weight"])
+    t["ttd_c"] = T.tt_class(t["ttd"])
+    t["ttr_c"] = T.tt_class(t["ttr"])
+    if t["split"] == "train" and t["src"] != "an_" and int(hashlib.md5(t["id"].encode()).hexdigest(), 16) % 10 == 0:
+        t["split"] = "val"
+    return t
+
+
+def batch(pools, bs, rng, max_len=1200):
+    items = []
+    for _ in range(bs):
+        r, acc = rng.random(), 0.0
+        for s, p in SRC_P:
+            acc += p
+            if r < acc and pools.get(s):
+                break
+        t = rng.choice(pools[s] if pools.get(s) else pools["rv_"])
+        n = len(t["feat"])
+        a = 0 if rng.random() < 0.7 or n < 200 else rng.randrange(0, n - 100)  # sometimes join mid-song
+        items.append((t, a, min(n, a + max_len)))
+    L = max(b - a for _, a, b in items)
+    nf = items[0][0]["feat"].shape[1] + 2 * len(CLOCK)
+    x = np.zeros((bs, L, nf), np.float32)
+    out = {k: np.zeros((bs, L), np.int64 if k in ("section", "ttd", "ttr") else np.float32) for k in KEYS}
+    out["section"][:] = -100
+    for i, (t, a, b) in enumerate(items):
+        n = b - a
+        f = t["feat"][a:b].copy()
+        f[:, :64] += rng.uniform(-0.3, 0.3)                       # level / EQ jitter
+        f[:, :64] += np.linspace(rng.uniform(-0.3, 0.3), rng.uniform(-0.3, 0.3), 64, dtype=np.float32)
+        if rng.random() < 0.5:                                    # hide a random band of mel bins
+            w = rng.randrange(4, 14); b0 = rng.randrange(0, 64 - w)
+            f[:, b0:b0 + w] = f[:, :64].mean()
+        x[i, :n] = with_clock(f, rng.randrange(128))
+        out["section"][i, :n] = t["section"][a:b]
+        out["ttd"][i, :n] = t["ttd_c"][a:b]
+        out["ttr"][i, :n] = t["ttr_c"][a:b]
+        for k in ("drop", "rel", "build"):
+            out[k][i, :n] = t[k][a:b]
+        for k in ("m_drop", "m_rel", "m_build", "m_ttd", "m_ttr"):
+            out[k][i, :n] = t[k][a:b] * t["weight"]
+    return torch.from_numpy(x), {k: torch.from_numpy(v) for k, v in out.items()}
+
+
+def loss_fn(y, b):
+    def bce(col, key, pw):
+        m = b["m_" + key]
+        l = Fn.binary_cross_entropy_with_logits(y[..., col], b[key], pos_weight=torch.tensor(pw, device=y.device), reduction="none")
+        return (l * m).sum() / m.sum().clamp(min=1)
+
+    def ce(lo, key):
+        m = b["m_" + key]
+        l = Fn.cross_entropy(y[..., lo:lo + N_TT].reshape(-1, N_TT), b[key].reshape(-1), reduction="none").reshape(m.shape)
+        return (l * m).sum() / m.sum().clamp(min=1)
+
+    parts = dict(sec=Fn.cross_entropy(y[..., :6].reshape(-1, 6), b["section"].reshape(-1), ignore_index=-100),
+                 drop=bce(O_DROP, "drop", 30.0), rel=bce(O_REL, "rel", 12.0), build=bce(O_BUILD, "build", 2.0),
+                 ttd=ce(O_TTD, "ttd"), ttr=ce(O_TTR, "ttr"))
+    total = 0.5 * parts["sec"] + 2.0 * parts["drop"] + 1.0 * parts["rel"] + 0.5 * parts["build"] + 1.0 * parts["ttd"] + 0.5 * parts["ttr"]
+    return total, {k: v.item() for k, v in parts.items()}
+
+
+@torch.no_grad()
+def predict(net, tracks, dev):
+    net.eval()
+    out = [net(torch.from_numpy(with_clock(t["feat"], eval_offset(t["id"])))[None].to(dev))[0].cpu().numpy() for t in tracks]
+    net.train()
+    return out
+
+
+def sig(v):
+    return 1 / (1 + np.exp(-v))
+
+
+def fire(y, col, lo, thr, refr=4):
+    """The causal event rule the engine uses: the event output is at or above thr while the
+    countdown's most likely class is 'now'. At most one event per `refr` beats."""
+    p = sig(y[:, col])
+    now = y[:, lo:lo + N_TT].argmax(1) == 0
+    est, last = [], -10 ** 9
+    for i in np.flatnonzero((p >= thr) & now):
+        if i - last >= refr:
+            est.append(int(i))
+            last = i
+    return est
+
+
+def nms(p, thr, gap=8):
+    """Offline pick, strongest first, at least `gap` beats apart (for ranking guesses)."""
+    out = []
+    for i in np.argsort(-p):
+        if p[i] < thr:
+            break
+        if all(abs(i - k) >= gap for k in out):
+            out.append(int(i))
+    return out
+
+
+def prf(tracks, ys, col, lo, key, thr, tol=1):
+    tp = fp = fn = 0
+    for t, y in zip(tracks, ys):
+        ref = list(np.flatnonzero(t[key] >= 1.0))
+        est = fire(y, col, lo, thr)
+        used = set()
+        for r in ref:
+            c = [e for e in est if abs(e - r) <= tol and e not in used]
+            if c:
+                used.add(min(c, key=lambda e: abs(e - r)))
+                tp += 1
+            else:
+                fn += 1
+        fp += len(est) - len(used)
+    p = tp / max(tp + fp, 1)
+    r = tp / max(tp + fn, 1)
+    return 2 * p * r / max(p + r, 1e-9), p, r
+
+
+def best_thr(tracks, ys, col, lo, key, tol=1):
+    return max((0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9), key=lambda th: prf(tracks, ys, col, lo, key, th, tol)[0])
+
+
+def lock(tracks, ys, lo, key, cap=128):
+    """How far ahead the countdown is right: for each event, the number of beats straight before
+    it on which the most likely class was the true one. Median, and the share of events called
+    at least 1, 4, 8 and 16 bars ahead."""
+    leads = []
+    for t, y in zip(tracks, ys):
+        c = y[:, lo:lo + N_TT].argmax(1)
+        m = t["m_" + key]
+        for j in np.flatnonzero(t[key] >= 1.0):
+            if m[j] <= 0:
+                continue
+            k = 0
+            while k < cap and j - k - 1 >= 0 and m[j - k - 1] > 0 and c[j - k - 1] == int(T.tt_class(k + 1)):
+                k += 1
+            leads.append(k)
+    if not leads:
+        return {}
+    v = np.array(leads)
+    return dict(n=len(v), median_beats=float(np.median(v)), bar1=round(float((v >= 4).mean()), 3), bar4=round(float((v >= 16).mean()), 3),
+                bar8=round(float((v >= 32).mean()), 3), bar16=round(float((v >= 64).mean()), 3))
+
+
+def false_soon(tracks, ys, lo, key, far=32, soon=16):
+    """Share of beats with nothing due for more than `far` beats where the net says `soon` or less."""
+    n = bad = 0
+    for t, y in zip(tracks, ys):
+        ok = (t["m_" + key] > 0) & (t[key.replace("drop", "ttd").replace("rel", "ttr")] > far)
+        c = y[ok, lo:lo + N_TT].argmax(1)
+        bad += int((T.TT_REP[c] <= soon).sum())
+        n += int(ok.sum())
+    return round(bad / max(n, 1), 4)
+
+
+def an_scores(tracks, ys, thr):
+    """Anhad's marked drop against the drop output. Only one drop per track is known, so this is
+    recall: `found` with the causal rule, `top1`/`top3` for the offline ranking the review tool uses."""
+    top1 = top3 = hit = hit_bar = 0
+    for t, y in zip(tracks, ys):
+        j = int(np.argmax(t["drop"]))
+        p = sig(y[:, O_DROP])
+        pk = nms(p, 0.05)
+        near = [abs(i - j) <= 1 for i in pk]
+        top1 += bool(near[:1] and near[0])
+        top3 += any(near[:3])
+        ev = fire(y, O_DROP, O_TTD, thr)
+        hit += any(abs(i - j) <= 1 for i in ev)
+        hit_bar += any(abs(i - j) <= 4 for i in ev)
+    n = max(len(tracks), 1)
+    return dict(n=len(tracks), top1=round(top1 / n, 3), top3=round(top3 / n, 3), found=round(hit / n, 3), found_bar=round(hit_bar / n, 3))
+
+
+def yd_f(tracks, ys, thr):
+    import mir_eval
+    v = []
+    for t, y in zip(tracks, ys):
+        if len(t["drops_s"]):
+            est = t["beat_t"][fire(y, O_DROP, O_TTD, thr)]
+            v.append(mir_eval.onset.f_measure(np.asarray(t["drops_s"], float), np.asarray(est, float), window=3.0)[0])
+    return round(float(np.mean(v)), 3) if v else 0.0
+
+
+def report(net, sets, dev):
+    ys = {k: predict(net, v, dev) for k, v in sets.items()}
+
+    def pick(split, src):
+        z = [(t, y) for t, y in zip(sets[split], ys[split]) if t["src"] == src]
+        return [a for a, _ in z], [b for _, b in z]
+
+    vt, vy = pick("val", "rv_")
+    thr = best_thr(vt, vy, O_DROP, O_TTD, "drop")
+    thr_r = best_thr(vt, vy, O_REL, O_TTR, "rel")
+    rec = dict(thr=thr, thr_rel=thr_r, val_drop_f=round(prf(vt, vy, O_DROP, O_TTD, "drop", thr)[0], 3),
+               val_lock=lock(vt, vy, O_TTD, "drop").get("bar4", 0))
+    rt, ry = pick("test", "rv_")
+    rec["rv_drop"] = [round(v, 3) for v in prf(rt, ry, O_DROP, O_TTD, "drop", thr)]
+    rec["rv_rel"] = [round(v, 3) for v in prf(rt, ry, O_REL, O_TTR, "rel", thr_r)]
+    rec["rv_lock_drop"] = lock(rt, ry, O_TTD, "drop")
+    rec["rv_lock_rel"] = lock(rt, ry, O_TTR, "rel")
+    rec["rv_false_soon"] = false_soon(rt, ry, O_TTD, "drop")
+    yt, yy = pick("test", "yd_")
+    rec["yd_drop_f3s"] = yd_f(yt, yy, thr)
+    at, ay = pick("test", "an_")
+    rec["an"] = an_scores(at, ay, thr)
+    rec["an_lock"] = lock(at, ay, O_TTD, "drop")
+    return rec
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--epochs", type=int, default=60)
+    ap.add_argument("--steps", type=int, default=100)
+    ap.add_argument("--bs", type=int, default=16)
+    ap.add_argument("--hidden", type=int, default=128)
+    ap.add_argument("--dropout", type=float, default=0.3)
+    ap.add_argument("--lr", type=float, default=2e-3)
+    ap.add_argument("--out", default=os.path.join(DATA, "models", "tension_v1"))
+    ap.add_argument("--all-an", action="store_true", help="train on every one of Anhad's drops (no held-out score)")
+    a = ap.parse_args()
+    os.makedirs(a.out, exist_ok=True)
+    tracks = [load(p) for p in sorted(glob.glob(os.path.join(DATA, "tension_data", "*.npz")))]
+    if a.all_an:
+        for t in tracks:
+            if t["src"] == "an_":
+                t["split"] = "train"
+    sets = {s: [t for t in tracks if t["split"] == s] for s in ("train", "val", "test")}
+    pools = {}
+    for t in sets["train"]:
+        pools.setdefault(t["src"], []).append(t)
+    print({k: len(v) for k, v in sets.items()}, {k: len(v) for k, v in pools.items()}, flush=True)
+    dev = "cuda" if torch.cuda.is_available() else "cpu"
+    n_in = tracks[0]["feat"].shape[1] + 2 * len(CLOCK)
+    net = TensionNet(n_in, a.hidden, p_drop=a.dropout).to(dev)
+    print("params", sum(p.numel() for p in net.parameters()), flush=True)
+    opt = torch.optim.AdamW(net.parameters(), lr=a.lr, weight_decay=1e-3)
+    sched = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=a.lr, total_steps=a.epochs * a.steps)
+    rng = random.Random(0)
+    best = -1
+    for ep in range(a.epochs):
+        agg = {}
+        for _ in range(a.steps):
+            x, b = batch(pools, a.bs, rng)
+            b = {k: v.to(dev) for k, v in b.items()}
+            loss, parts = loss_fn(net(x.to(dev)), b)
+            opt.zero_grad()
+            loss.backward()
+            nn.utils.clip_grad_norm_(net.parameters(), 1.0)
+            opt.step()
+            sched.step()
+            for k, v in parts.items():
+                agg[k] = agg.get(k, 0) + v / a.steps
+        if ep % 3 == 2 or ep == a.epochs - 1:
+            rec = report(net, sets, dev)
+            rec["ep"] = ep
+            rec["train"] = {k: round(v, 3) for k, v in agg.items()}
+            print(json.dumps(rec), flush=True)
+            score = rec["val_drop_f"] + rec["val_lock"]
+            if score > best:
+                best = score
+                torch.save(dict(state=net.state_dict(), n_in=n_in, hidden=a.hidden, thr=rec["thr"], thr_rel=rec["thr_rel"], rec=rec),
+                           os.path.join(a.out, "best.pt"))
+    print("best (chosen on validation):", json.dumps(torch.load(os.path.join(a.out, "best.pt"), weights_only=False)["rec"]))
+
+
+if __name__ == "__main__":
+    main()

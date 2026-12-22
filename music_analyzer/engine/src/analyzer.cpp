@@ -22,6 +22,7 @@
 #include "fft.h"
 #include "music_net.h"
 #include "slow_net.h"
+#include "tension.h"
 
 namespace lj::music {
 
@@ -170,6 +171,10 @@ struct Analyzer::Impl {
     // Rhythm. In dance music the kick marks the beat, so it dominates the beat envelope.
     SlowNet slow;
     double last_slow_drop = -1e9, last_slow_entry = -1e9, slow_beat_start = 0;
+    SlowNet tension_net;
+    Countdown cd_drop, cd_rel;
+    int tn_beat = 0, tn_last_drop = -100, tn_last_rel = -100;
+    double tn_beat_start = 0;
     BeatTracker beat;
     float beat_odf_full = 0.5f, beat_odf_kick = 1.0f;
     uint64_t phrase_anchor_bar = 0;
@@ -256,6 +261,13 @@ struct Analyzer::Impl {
         if (net.loaded()) net.reset();
         if (beat_net.loaded()) beat_net.reset();
         if (slow.loaded()) slow.reset();
+        if (tension_net.loaded()) tension_net.reset();
+        cd_drop.reset();
+        cd_rel.reset();
+        tn_beat = 0;
+        tn_last_drop = tn_last_rel = -100;
+        tn_beat_start = 0;
+        st.anticipation = {};
         last_slow_drop = last_slow_entry = -1e9;
         slow_beat_start = 0;
         st.neural = MusicState::Neural{};
@@ -386,6 +398,7 @@ struct Analyzer::Impl {
         harmony(present);
         rhythm(present);
         if (net.loaded() && slow.loaded()) slow_structure();
+        if (net.loaded() && tension_net.loaded()) anticipation();
         structure(present);
     }
 
@@ -451,6 +464,57 @@ struct Analyzer::Impl {
         const double pos = grid_pos16();
         if (pos < 0) return;
         kick_slot[static_cast<int>(std::lround(pos)) % 16] += 0.15f;
+    }
+
+    // Level in dB of the 2048 samples the current mel frame covers (build_dataset.frame_energy_db).
+    float frame_level_db() const {
+        const size_t mask = ring.size() - 1;
+        double ms = 0;
+        for (int i = 0; i < kFftMid; ++i) {
+            float v = ring[(write_pos - kFftMid + i) & mask];
+            ms += double(v) * v;
+        }
+        return static_cast<float>(10.0 * std::log10(ms / kFftMid + 1e-10));
+    }
+
+    // Tension-and-release net: one step per beat, then the countdown trackers.
+    void anticipation() {
+        auto& s = st.anticipation;
+        s.active = true;
+        s.updated = s.drop_fired = s.release_fired = false;
+        if (st.beat_fired && tension_net.beat(st.beat_in_bar)) {
+            const float* o = tension_net.outputs();
+            const int nc = cd_drop.classes();
+            auto sig = [](float x) { return 1.f / (1.f + std::exp(-x)); };
+            auto now = [&](const float* l) {  // the most likely class is "this beat"
+                for (int c = 1; c < nc; ++c)
+                    if (l[c] > l[0]) return false;
+                return true;
+            };
+            const float* ld = o + 9;
+            const float* lr = o + 9 + nc;
+            s.updated = true;
+            s.beat_time = tn_beat_start;
+            s.drop = sig(o[6]);
+            s.release = sig(o[7]);
+            s.build = sig(o[8]);
+            s.beats_to_drop = cd_drop.step(ld);
+            s.drop_confidence = cd_drop.confidence();
+            s.beats_to_release = cd_rel.step(lr);
+            s.release_confidence = cd_rel.confidence();
+            s.tension = cd_drop.closeness(64);
+            if (s.drop >= tension_net.drop_threshold() && now(ld) && tn_beat - tn_last_drop >= 4) {
+                s.drop_fired = true;
+                tn_last_drop = tn_beat;
+            }
+            if (s.release >= tension_net.release_threshold() && now(lr) && tn_beat - tn_last_rel >= 4) {
+                s.release_fired = true;
+                tn_last_rel = tn_beat;
+            }
+            ++tn_beat;
+        }
+        if (st.beat_fired) tn_beat_start = st.time;
+        tension_net.frame(net.features(), frame_level_db());
     }
 
     // Slow structure net: one step per beat on the fast net's mel frames.
@@ -924,8 +988,34 @@ const float* Analyzer::structure_features() const {
 }
 bool Analyzer::load_structure_model(const std::string& path, std::string& error) {
     if (!impl_->slow.load(path, error)) return false;
+    if (impl_->slow.is_tension()) {
+        error = "this is a tension model, not a structure model";
+        impl_->slow = {};
+        return false;
+    }
     impl_->slow.reset();
     return true;
+}
+bool Analyzer::load_tension_model(const std::string& path, std::string& error) {
+    auto& t = impl_->tension_net;
+    if (!t.load(path, error)) return false;
+    if (!t.is_tension()) {
+        error = "not a tension model";
+        t = {};
+        return false;
+    }
+    impl_->cd_drop.configure(t.tt_edges(), t.prior_drop(), t.temper());
+    impl_->cd_rel.configure(t.tt_edges(), t.prior_release(), t.temper());
+    t.reset();
+    return true;
+}
+const float* Analyzer::tension_features(int* n) const {
+    if (n) *n = impl_->tension_net.loaded() ? impl_->tension_net.n_feat() : 0;
+    return impl_->tension_net.loaded() ? impl_->tension_net.features() : nullptr;
+}
+const float* Analyzer::tension_outputs(int* n) const {
+    if (n) *n = impl_->tension_net.loaded() ? impl_->tension_net.n_out() : 0;
+    return impl_->tension_net.loaded() ? impl_->tension_net.outputs() : nullptr;
 }
 
 }  // namespace lj::music

@@ -142,7 +142,7 @@ function draw(){const cv=$('#spec'),r=cv.getBoundingClientRect();if(cv.width!==M
  g.strokeStyle='#3b82f6';g.lineWidth=2;g.beginPath();g.moveTo(w/2,0);g.lineTo(w/2,h);g.stroke();
  g.fillStyle='rgba(0,0,0,0.55)';g.fillRect(6,h-24,132,18);g.fillStyle=active==='A'?'#9cf':'#fc9';g.font='bold 12px system-ui';g.fillText(active==='A'?'grid A · rekordbox':'grid B · Beat This!',10,h-11);
  $('#tm').textContent=fmt(t)+' / '+fmt(buf.duration);
- $('#dropInfo').textContent=noDrop?'none (marked no drop)':dropT==null?'not set':`at ${fmt(dropT)} (${dropK===0&&tr.drops.length?({teacher:'structure-model guess',engine:'engine guess',energy:'rough energy guess'}[tr.drop_src]||'guess'):'moved'})`+(tr.drops.length>1?` · ${tr.drops.length} guesses`:'');
+ $('#dropInfo').textContent=noDrop?'none (marked no drop)':dropT==null?'not set':`at ${fmt(dropT)} (${dropK===0&&tr.drops.length?({tension:'new model guess',teacher:'structure-model guess',engine:'engine guess',energy:'rough energy guess'}[tr.drop_src]||'guess'):'moved'})`+(tr.drops.length>1?` · ${tr.drops.length} guesses`:'');
  const q=G[active];q.shift=((q.shift+1)%4+4)%4-1;
  $('#sh').textContent=(q.shift&&dropT==null?`one moved ${q.shift>0?'+':''}${q.shift}`:'')+(q.half?' · half beat':'');
  $('#play').textContent=T.src?'Pause':'Play';$('#noTempo').classList.toggle('on',noTempo);$('#dNone').classList.toggle('on',noDrop);$('#tempoBox').style.display=noTempo?'inline':'none';

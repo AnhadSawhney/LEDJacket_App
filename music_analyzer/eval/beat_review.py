@@ -156,9 +156,23 @@ def resolve(tid, web):
             "web": w, "status": status, "agree": agree, "why": why, "path": g["path"]}
 
 
+_tension = {}
+
+
 def drop_guess(tid, downs):
     """Best guesses for where drops start (s), best first. The teacher's labels when this track has them
     (slow_data drops_s, from stems and All-In-One), else the bar where the low and full-band energy jumps most."""
+    tg = os.path.join(DATA, "groundtruth", "drop_guess_tension.json")  # model/tension_guess.py, strongest first
+    if os.path.exists(tg):
+        mt = os.path.getmtime(tg)
+        if _tension.get("mt") != mt:
+            try:
+                _tension.update(mt=mt, d=json.load(open(tg)))
+            except Exception:
+                _tension.update(mt=mt, d={})
+        e = _tension["d"].get(tid)
+        if e and e.get("drops"):
+            return e["drops"][:4], "tension"
     p = os.path.join(DATA, "slow_data", tid + ".npz")
     if os.path.exists(p):
         d = np.load(p)

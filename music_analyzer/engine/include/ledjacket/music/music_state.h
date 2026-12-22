@@ -158,6 +158,28 @@ struct MusicState {
         bool drop_fired = false;                   // drop passed its threshold this hop
         bool entry_fired = false;
     } structure;
+
+    // Tension and release, from the tension net and its countdown tracker, when one is
+    // loaded. A "release" is the beat where a new section starts; a "drop" is the strong
+    // kind, the start of a main high-energy section. The point is anticipation: how many
+    // beats until the next one, so visuals can finish their rise exactly on it.
+    // Updated once per beat like `structure`; between beats the counts stand still, so
+    // subtract the beats elapsed since `beat_time` (or use beat_phase) for a smooth ramp.
+    struct Anticipation {
+        bool active = false;
+        bool updated = false;                 // a new beat was processed this hop
+        double beat_time = 0.0;               // when the beat these numbers describe started
+        int beats_to_drop = -1;               // beats until the next drop, -1 = none in sight (128 beats)
+        float drop_confidence = 0.f;          // probability of that exact count, 0..1
+        int beats_to_release = -1;            // beats until the next section change of any kind
+        float release_confidence = 0.f;
+        float tension = 0.f;                  // 0..1, rises as a drop gets closer (0 from 16 bars out)
+        float build = 0.f;                    // probability the beat is inside a build-up
+        float drop = 0.f;                     // probability a drop starts on this beat
+        float release = 0.f;                  // probability any release starts on this beat
+        bool drop_fired = false;              // a drop started on this beat
+        bool release_fired = false;           // a section change started on this beat
+    } anticipation;
 };
 
 }  // namespace lj::music

@@ -61,8 +61,29 @@ bool SlowNet::load(const std::string& path, std::string& error) {
     proj_ = static_cast<int>(num("proj", 96));
     hidden_ = static_cast<int>(num("hidden", 128));
     drop_thr_ = static_cast<float>(num("drop_threshold", 0.7));
-    if (n_feat_ != kFeat || static_cast<int>(num("n_out", kNumOut)) != kNumOut || num("n_slot", 4) != 4 ||
-        num("n_build", 12) != 12 || (hdr.count("bands") && hdr["bands"] != "0:10,10:36,36:64")) {
+    rel_thr_ = static_cast<float>(num("release_threshold", 0.7));
+    temper_ = static_cast<float>(num("temper", 1.0));
+    n_out_ = static_cast<int>(num("n_out", kNumOut));
+    tension_ = hdr.count("kind") && hdr["kind"] == "tension";
+    auto list = [&](const char* k) {
+        std::vector<double> v;
+        if (!hdr.count(k)) return v;
+        std::istringstream in(hdr[k]);
+        std::string tok;
+        while (std::getline(in, tok, ',')) v.push_back(std::stod(tok));
+        return v;
+    };
+    clock_.clear();
+    for (double v : list("clock")) clock_.push_back(static_cast<int>(v));
+    tt_edges_.clear();
+    for (double v : list("tt_edges")) tt_edges_.push_back(static_cast<int>(v));
+    prior_ttd_.clear();
+    for (double v : list("prior_ttd")) prior_ttd_.push_back(static_cast<float>(v));
+    prior_ttr_.clear();
+    for (double v : list("prior_ttr")) prior_ttr_.push_back(static_cast<float>(v));
+    const int want_out = tension_ ? 9 + 2 * static_cast<int>(tt_edges_.size()) : static_cast<int>(kNumOut);
+    if (n_feat_ != kFeat + 2 * static_cast<int>(clock_.size()) || n_out_ != want_out || (tension_ && tt_edges_.empty()) ||
+        num("n_slot", 4) != 4 || num("n_build", 12) != 12 || (hdr.count("bands") && hdr["bands"] != "0:10,10:36,36:64")) {
         error = "slow model feature layout does not match this build";
         return false;
     }
@@ -92,13 +113,13 @@ bool SlowNet::load(const std::string& path, std::string& error) {
     if (!take("inp.weight", P * F, iw_) || !take("inp.bias", P, ib_) ||
         !take("gru.weight_ih_l0", 3 * H * P, wih_) || !take("gru.weight_hh_l0", 3 * H * H, whh_) ||
         !take("gru.bias_ih_l0", 3 * H, bih_) || !take("gru.bias_hh_l0", 3 * H, bhh_) ||
-        !take("out.weight", kNumOut * H, ow_) || !take("out.bias", kNumOut, ob_))
+        !take("out.weight", static_cast<size_t>(n_out_) * H, ow_) || !take("out.bias", n_out_, ob_))
         return false;
     p_.assign(P, 0.f);
     h_.assign(H, 0.f);
     gi_.assign(3 * H, 0.f);
     gh_.assign(3 * H, 0.f);
-    out_.assign(kNumOut, 0.f);
+    out_.assign(n_out_, 0.f);
     f_.assign(F, 0.f);
     xs_.assign(kMel, 0.f);
     flux_.assign(static_cast<size_t>(kMaxBeatFrames) * 3, 0.f);
@@ -241,6 +262,13 @@ bool SlowNet::beat(int bar_pos) {
         f[kb + 11] = std::clamp(m3[0] - static_cast<float>(s / n), -3.f, 3.f);
     }
 
+    // Phrase clock (tension models): a free-running beat counter as sin/cos per phrase length.
+    for (size_t c = 0; c < clock_.size(); ++c) {
+        const double ph = 2.0 * 3.14159265358979323846 * i / clock_[c];
+        f[kFeat + 2 * c] = static_cast<float>(std::sin(ph));
+        f[kFeat + 2 * c + 1] = static_cast<float>(std::cos(ph));
+    }
+
     step(f);
     ++beat_index_;
     restart();
@@ -271,7 +299,7 @@ const float* SlowNet::step(const float* feat) {
         float n = std::tanh(gi_[2 * H + j] + r * gh_[2 * H + j]);
         h_[j] = (1.f - z) * n + z * h_[j];
     }
-    for (int o = 0; o < kNumOut; ++o) {
+    for (int o = 0; o < n_out_; ++o) {
         float s = ob_[o];
         const float* w = &ow_[static_cast<size_t>(o) * H];
         for (int j = 0; j < H; ++j) s += w[j] * h_[j];

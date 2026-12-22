@@ -24,6 +24,18 @@ public:
     bool load(const std::string& path, std::string& error);
     bool loaded() const { return loaded_; }
     float drop_threshold() const { return drop_thr_; }
+
+    // A tension-and-release model (music_analyzer/model/export_tension.py) uses the same
+    // per-beat features plus a free-running phrase clock, and has its own output layout:
+    // section (6), drop, release, build, then two blocks of beats-to-go classes.
+    bool is_tension() const { return tension_; }
+    int n_out() const { return n_out_; }
+    int n_feat() const { return n_feat_; }
+    float release_threshold() const { return rel_thr_; }
+    float temper() const { return temper_; }
+    const std::vector<int>& tt_edges() const { return tt_edges_; }
+    const std::vector<float>& prior_drop() const { return prior_ttd_; }
+    const std::vector<float>& prior_release() const { return prior_ttr_; }
     void reset();
 
     // Every hop: the gain-normalised log-mel frame the fast net saw, and the level in dB
@@ -45,8 +57,11 @@ public:
 
 private:
     bool loaded_ = false;
-    int n_feat_ = kFeat, proj_ = 96, hidden_ = 128;
-    float drop_thr_ = 0.7f;
+    int n_feat_ = kFeat, proj_ = 96, hidden_ = 128, n_out_ = kNumOut;
+    float drop_thr_ = 0.7f, rel_thr_ = 0.7f, temper_ = 1.f;
+    bool tension_ = false;
+    std::vector<int> clock_, tt_edges_;
+    std::vector<float> prior_ttd_, prior_ttr_;
     std::array<std::pair<int, int>, 3> bands_{{{0, 10}, {10, 36}, {36, 64}}};
 
     std::vector<float> iw_, ib_, wih_, whh_, bih_, bhh_, ow_, ob_;
