@@ -6,6 +6,7 @@ but no names on the cues. The DJ already says WHERE something changes; the look-
 
 python edm_cue_classify.py features [workers]   per-beat features on the DJ's grid
 python edm_cue_classify.py classify             check on expert labels, then cues.json
+python edm_cue_classify.py export               training targets for tension_train.py
 
 Needs the audio (groundtruth/edm_cue/audio). The upload's offset against the DJ's file comes
 from eval.py edmcue_ref; tracks whose grid does not fit are left out.
@@ -176,5 +177,40 @@ def classify():
     print(dict(per))
 
 
+def known(n, sure, maybe):
+    """1 where the countdown to the next sure mark is certain: no unconfirmed one comes first."""
+    a, b = T.to_go(n, sure), T.to_go(n, maybe)
+    return (a <= b).astype(np.float32)
+
+
+def export():
+    """Training targets (tension_data/ec_<id>.npz) from the classified cues. A mark the teacher sees but
+    the DJ did not cue is neither taught nor denied: its beats are masked out."""
+    run = load_teacher()
+    n = drops = 0
+    for tid, r in json.load(open(OUT)).items():
+        d = np.load(os.path.join(CACHE, tid + ".npz"))
+        feat, bt = d["feat"], d["beat_t"]
+        m = len(feat)
+        pd, pr, sec = run(feat)
+        at = lambda c: int(np.argmin(np.abs(bt - c["time"])))
+        di = sorted({at(c) for c in r["cues"] if c["kind"] == "drop"})
+        ri = sorted(set(di) | {at(c) for c in r["cues"] if not c["kind"].startswith("same")})
+        ri = [j for j in ri if j > 8]                          # the cue on the first beat is not a release
+        def peaks(p, own):
+            return [j for j in range(m) if p[j] >= 0.5 and p[j] == p[max(0, j - 8):j + 9].max() and all(abs(j - i) > 2 for i in own)]
+        du, ru = peaks(pd, di), peaks(pr, ri)
+        md, mr = np.ones(m, np.float32), np.ones(m, np.float32)
+        for j in du:
+            md[max(0, j - 2):j + 3] = 0
+        for j in ru:
+            mr[max(0, j - 2):j + 3] = 0
+        T.save("ec_" + tid, "train", 0.7, feat, bt, np.full(m, -100, np.int64), di, ri, np.zeros(m),
+               dict(drop=md, rel=mr, ttd=known(m, di, du), ttr=known(m, ri, ru)), drops_s=bt[di])
+        n += 1
+        drops += len(di)
+    print("written", n, "songs with", drops, "drops")
+
+
 if __name__ == "__main__":
-    features(int(sys.argv[2]) if len(sys.argv) > 2 else 6) if sys.argv[1] == "features" else classify()
+    {"features": lambda: features(int(sys.argv[2]) if len(sys.argv) > 2 else 6), "classify": classify, "export": export}[sys.argv[1]]()
