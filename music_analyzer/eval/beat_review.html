@@ -125,6 +125,7 @@ function draw(p){const cv=$('#c'+p),r=cv.getBoundingClientRect();if(cv.width!==M
  g.strokeStyle='#3b82f6';g.lineWidth=2;g.beginPath();g.moveTo(w/2,0);g.lineTo(w/2,h);g.stroke();
  const sk=document.querySelector(`.seek[data-p=${p}]`);if(document.activeElement!==sk)sk.value=Math.round(1000*t/buf.duration);
  $('#t'+p).textContent=fmt(t)+' / '+fmt(buf.duration);
+ P[p].shift=((P[p].shift+1)%4+4)%4-1;  // only the position within the bar matters: keep it in -1..+2
  $('#s'+p).textContent=(P[p].shift?`one moved ${P[p].shift>0?'+':''}${P[p].shift}`:'')+(P[p].half?' · half beat':'');
  document.querySelector(`.play[data-p=${p}]`).textContent=P[p].src?'Pause':'Play';
  document.querySelector(`.clk[data-p=${p}]`).classList.toggle('on',P[p].clicks);}
