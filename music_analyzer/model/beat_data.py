@@ -182,6 +182,7 @@ def do_rekordbox():
     rv = os.path.join(DATA, "groundtruth", "beat_review.json")
     review = json.load(open(rv)) if os.path.exists(rv) else {}
     excl = os.path.join(DATA, "beat_data_excluded")  # unconfirmed tracks set aside for training
+    labs = os.path.join(DATA, "groundtruth", "beat_review_labels")
     verdict = {}
     for g in sorted(glob.glob(os.path.join(RB, "*.json"))):
         tid = os.path.basename(g)[:-5]
@@ -190,6 +191,15 @@ def do_rekordbox():
         if p is None:
             continue
         d = dict(np.load(p))
+        lab = os.path.join(labs, tid + ".json")
+        if os.path.exists(lab):  # beat_review.py v2: a grid the user picked (or one settled by folding)
+            L = json.load(open(lab))
+            save(os.path.basename(p)[:-4], d["x"], L["beats"], L["downbeats"], "review " + L["source"])
+            verdict[tid] = "review " + L["source"]
+            continue
+        if str(d["src"]).startswith("review"):
+            verdict[tid] = old.get(tid, "review")
+            continue
         if str(d["src"]).startswith("rekordbox"):
             verdict[tid] = old.get(tid, "already")
             continue

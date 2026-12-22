@@ -1,0 +1,144 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Beat grid review</title>
+<style>
+:root{--bg:#141518;--panel:#1d1f24;--line:#2c2f36;--fg:#e8e8e8;--mut:#9aa3ad;--acc:#3b82f6;--down:#ff9f1c;--ok:#22c55e;--warn:#f59e0b}
+*{box-sizing:border-box}body{font:14px system-ui;background:var(--bg);color:var(--fg);margin:0;padding:18px 22px}
+h1{font-size:18px;margin:0}.mut{color:var(--mut)}
+.top{display:flex;justify-content:space-between;align-items:baseline;gap:16px;flex-wrap:wrap}
+.banner{margin:12px 0;padding:10px 14px;border-radius:8px;background:var(--panel);border-left:4px solid var(--ok)}
+.banner.tempo{border-left-color:var(--warn)}
+.panels{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.pn{background:var(--panel);border:2px solid var(--line);border-radius:10px;padding:10px}
+.pn.active{border-color:var(--acc)}
+.pn h2{font-size:15px;margin:0 0 6px;display:flex;justify-content:space-between}
+canvas{width:100%;height:260px;display:block;border-radius:6px;background:#000}
+.ctl{display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap}
+input[type=range]{flex:1;min-width:120px}
+button{font:inherit;padding:6px 12px;border-radius:6px;border:1px solid #444;background:#26292f;color:var(--fg);cursor:pointer}
+button.on{background:var(--acc);border-color:var(--acc)}
+button.big{padding:9px 16px;font-weight:600}
+kbd{background:#333;border-radius:3px;padding:0 5px;font-size:11px;margin-left:4px}
+.legend span{display:inline-block;width:14px;height:3px;vertical-align:middle;margin:0 4px 0 10px}
+details{margin-top:14px;background:var(--panel);border-radius:8px;padding:8px 14px}
+details li{margin:4px 0}
+.dec{display:flex;gap:10px;align-items:center;margin:14px 0;flex-wrap:wrap}
+#bpmIn{width:80px;font:inherit;padding:6px;background:#26292f;color:var(--fg);border:1px solid #444;border-radius:6px}
+</style></head><body>
+<div class="top"><div><h1 id="t">loading…</h1><div class="mut" id="sub"></div></div><div class="mut" id="prog"></div></div>
+<div class="banner" id="banner"></div>
+<div class="panels">
+ <div class="pn" id="pA"><h2><span>A · rekordbox</span><span class="mut" id="bA"></span></h2><canvas id="cA"></canvas>
+  <div class="ctl"><button data-p="A" class="play">Play</button><button data-p="A" class="clk on">Clicks</button>
+  <input type="range" min="0" max="1000" value="333" data-p="A" class="seek"><span class="mut tm" id="tA"></span></div>
+  <div class="ctl"><button data-p="A" class="dl">◀ one</button><button data-p="A" class="dr">one ▶</button><button data-p="A" class="half">½ beat</button><span class="mut" id="sA"></span></div></div>
+ <div class="pn" id="pB"><h2><span>B · Beat This!</span><span class="mut" id="bB"></span></h2><canvas id="cB"></canvas>
+  <div class="ctl"><button data-p="B" class="play">Play</button><button data-p="B" class="clk on">Clicks</button>
+  <input type="range" min="0" max="1000" value="333" data-p="B" class="seek"><span class="mut tm" id="tB"></span></div>
+  <div class="ctl"><button data-p="B" class="dl">◀ one</button><button data-p="B" class="dr">one ▶</button><button data-p="B" class="half">½ beat</button><span class="mut" id="sB"></span></div></div>
+</div>
+<div class="legend mut">Lines: <span style="background:#fff"></span>beat <span style="background:var(--down);height:4px"></span>downbeat (the "one") · centre line = now · low notes at the bottom</div>
+<div class="dec">
+ <button class="big" id="useA">A is on the beat <kbd>A</kbd></button>
+ <button class="big" id="useB">B is on the beat <kbd>B</kbd></button>
+ <button id="neither">Neither <kbd>N</kbd></button>
+ <span id="tempoBox" style="display:none">Tempo if neither: <input id="bpmIn" placeholder="BPM"></span>
+ <button id="skip">Skip <kbd>S</kbd></button><button id="prev">← Previous</button>
+</div>
+<details><summary><b>How to give the best label</b> (2 minutes to read)</summary><ol>
+<li><b>Find the kick.</b> Kick drums are the bright blobs at the very bottom of the spectrogram. A good grid puts a white line on every kick, or on every beat where a kick would be.</li>
+<li><b>Pick the grid that sits on the beat.</b> Play each panel with clicks. The clicks should land on the kicks and snares, not between them. If both sit on the beat, pick either one; I'll use it as is.</li>
+<li><b>Put the orange line on the "one".</b> In this music the one is where a phrase starts: the drop, a crash cymbal, the first kick after a build or riser, where vocals start a line. Move it with <b>◀ one / one ▶</b> (keys <kbd>[</kbd> <kbd>]</kbd>). Check it on a drop: every orange line should land where a new 4-beat bar starts.</li>
+<li><b>Lines between the kicks?</b> If a grid has the right tempo but every line falls halfway between beats, press <b>½ beat</b> (<kbd>\</kbd>) to move it half a beat.</li>
+<li><b>Neither fits</b> (tempo drifts, live drums, wrong tempo in both): press <b>Neither</b>. If you know the tempo, type it first; it is kept as a tempo label even without a grid.</li>
+<li>Tempo is already settled for most songs (green banner): both grids have been folded into 120–180 BPM, and the web tempo picks the right one. Amber banner = the three sources disagree, so your choice settles the tempo too.</li>
+</ol>
+<p class="mut">Keys: <kbd>Tab</kbd> switch panel · <kbd>space</kbd> play/pause · <kbd>←</kbd>/<kbd>→</kbd> 5 s · <kbd>C</kbd> clicks · <kbd>[</kbd> <kbd>]</kbd> move the one · <kbd>\</kbd> half beat · <kbd>A</kbd>/<kbd>B</kbd> save that grid and go on · <kbd>N</kbd> neither · <kbd>S</kbd> skip.
+"Tempo right, bars wrong" from the first version is now just: pick the grid, then move the one.</p></details>
+<script>
+const $=s=>document.querySelector(s);
+let list=[],status={},ans={},i=0,tr=null,buf=null,spec=null,nfr=0,active='A';
+const ctx=new AudioContext();const music=ctx.createGain();music.connect(ctx.destination);
+const P={A:{pos:0,t0:0,src:null,clicks:true,shift:0,half:false,next:0},B:{pos:0,t0:0,src:null,clicks:true,shift:0,half:false,next:0}};
+let autoN=0;
+async function init(){const r=await (await fetch('/api/list')).json();list=r.items;status=r.status;ans=r.answers;autoN=r.auto;
+ i=list.findIndex(x=>!ans[x]);if(i<0)i=0;load();requestAnimationFrame(frame);setInterval(sched,40);}
+function grid(p){let b=tr[p].slice();const d0=tr[p+'d'][0];let ph=0;
+ if(b.length&&d0!==undefined){let k=0,m=1e9;for(let j=0;j<b.length;j++){const e=Math.abs(b[j]-d0);if(e<m){m=e;k=j;}}ph=k%4;}
+ if(P[p].half&&b.length>1){const h=[];for(let j=0;j+1<b.length;j++)h.push((b[j]+b[j+1])/2);b=h;}
+ ph=((ph+P[p].shift)%4+4)%4;const d=[];for(let j=ph;j<b.length;j+=4)d.push(b[j]);return [b,d];}
+async function load(){stopAll();buf=null;spec=null;const id=list[i];$('#t').textContent='loading '+id;
+ tr=await (await fetch('/api/track/'+id)).json();
+ for(const p of 'AB'){P[p].shift=0;P[p].half=false;}
+ const a=ans[id];if(a&&a.grid&&P[a.grid]){P[a.grid].shift=a.shift||0;P[a.grid].half=!!a.half;}
+ $('#t').textContent=tr.title;$('#sub').textContent=id+(a?' · answered: '+(a.grid||'')+(a.bpm?' '+a.bpm+' BPM':''):'');
+ const f=x=>x?x.toFixed(1):'–';
+ $('#bA').textContent=f(tr.fa)+' BPM'+(tr.rawA&&Math.abs(tr.fa-tr.rawA)>1?` (found ${f(tr.rawA)})`:'');
+ $('#bB').textContent=tr.B.length?f(tr.fb)+' BPM'+(tr.rawB&&Math.abs(tr.fb-tr.rawB)>1?` (found ${f(tr.rawB)})`:''):'no grid';
+ const bn=$('#banner');const web=tr.web&&tr.web.bpm?`songbpm ${tr.web.bpm} BPM${tr.web.key?', key '+tr.web.key+' '+(tr.web.mode||''):''}`:'no web tempo found';
+ if(tr.status==='down'){bn.className='banner';bn.innerHTML=`<b>Beats settled: ${f(tr.fa)} BPM</b> · A and B put the same beats, only the "one" differs. Check where the one is and pick the grid that has it (or move it with ◀ one ▶).`;}
+ else if(tr.status==='ok'){bn.className='banner';bn.innerHTML=`<b>Tempo settled: ${f(tr.fw||tr.fa)} BPM</b> · ${web} · agrees with ${tr.agree.join(' and ')}. Pick the grid on the beat and set the one.`;}
+ else{bn.className='banner tempo';bn.innerHTML=`<b>Tempo needs you.</b> A says ${f(tr.fa)}, B says ${f(tr.fb)}, ${web}${tr.fw?' (folded '+f(tr.fw)+')':''}. Pick the grid whose tempo is right, or Neither and type the tempo.`;}
+ $('#tempoBox').style.display=tr.status==='tempo'?'inline':'none';$('#bpmIn').value='';
+ const done=Object.keys(ans).length,need=list.filter(x=>status[x]==='tempo').length;
+ $('#prog').textContent=`${i+1} of ${list.length} · ${done} answered · ${need} need a tempo · ${autoN} settled automatically`;
+ if(tr.spec){const s=atob(tr.spec);spec=new Uint8Array(s.length);for(let j=0;j<s.length;j++)spec[j]=s.charCodeAt(j);nfr=spec.length/64;}
+ const ab=await (await fetch('/audio/'+id)).arrayBuffer();buf=await ctx.decodeAudioData(ab);
+ for(const p of 'AB'){P[p].pos=buf.duration/3;}setActive(active);}
+function now(p){return P[p].src?P[p].pos+ctx.currentTime-P[p].t0:P[p].pos;}
+function stop(p){const q=P[p];if(q.src){q.pos=now(p);q.src.stop();q.src=null;}music.gain.cancelScheduledValues(0);music.gain.value=1;}
+function stopAll(){stop('A');stop('B');}
+function play(p){if(!buf)return;stopAll();ctx.resume();const q=P[p];q.src=ctx.createBufferSource();q.src.buffer=buf;q.src.connect(music);
+ q.t0=ctx.currentTime+0.05;q.src.start(q.t0,q.pos);q.next=q.pos;setActive(p);}
+function toggle(p){P[p].src?stop(p):play(p);}
+function sched(){for(const p of 'AB'){const q=P[p];if(!q.src||!q.clicks)continue;const t=now(p),ahead=t+0.25;const [b,d]=grid(p);const ds=new Set(d);
+ for(const x of b){if(x<q.next||x<t||x>=ahead)continue;click(q.t0+(x-q.pos),ds.has(x));}q.next=ahead;}}
+function click(at,down){const o=ctx.createOscillator(),g=ctx.createGain();o.frequency.value=down?1760:1050;
+ g.gain.setValueAtTime(0,at);g.gain.linearRampToValueAtTime(down?0.55:0.35,at+0.002);g.gain.exponentialRampToValueAtTime(0.001,at+0.045);
+ o.connect(g).connect(ctx.destination);o.start(at);o.stop(at+0.05);
+ const m=music.gain;m.setValueAtTime(1,Math.max(ctx.currentTime,at-0.004));m.linearRampToValueAtTime(0.72,at);m.linearRampToValueAtTime(1,at+0.09);}
+function setActive(p){active=p;$('#pA').classList.toggle('active',p==='A');$('#pB').classList.toggle('active',p==='B');}
+function frame(){for(const p of 'AB')draw(p);requestAnimationFrame(frame);}
+const W=3.0;
+// magma-like colour map with a gamma, so quiet parts go dark and kicks stand out
+const LUT=new Uint8Array(768);{const st=[[0,0,4],[40,11,84],[101,21,110],[159,42,99],[212,72,66],[245,125,21],[250,193,39],[252,255,164]];
+ for(let v=0;v<256;v++){const x=Math.pow(v/255,1.7)*(st.length-1),k=Math.min(st.length-2,Math.floor(x)),f=x-k;
+  for(let c=0;c<3;c++)LUT[v*3+c]=st[k][c]+(st[k+1][c]-st[k][c])*f;}}
+function draw(p){const cv=$('#c'+p),r=cv.getBoundingClientRect();if(cv.width!==Math.round(r.width)){cv.width=Math.round(r.width);cv.height=260;}
+ const g=cv.getContext('2d'),w=cv.width,h=cv.height;g.fillStyle='#000';g.fillRect(0,0,w,h);if(!buf||!tr)return;
+ const t=now(p),t0=t-W,pxs=w/(2*W);
+ if(spec){const img=g.createImageData(w,h);for(let x=0;x<w;x++){const fr=Math.floor((t0+x/pxs)*100);if(fr<0||fr>=nfr)continue;
+  for(let y=0;y<h;y++){const band=Math.floor((h-1-y)*64/h);const v=spec[fr*64+band];const o=(y*w+x)*4;
+   img.data[o]=LUT[v*3];img.data[o+1]=LUT[v*3+1];img.data[o+2]=LUT[v*3+2];img.data[o+3]=255;}}
+  g.putImageData(img,0,0);}
+ const [b,d]=grid(p);const ds=new Set(d);
+ for(const x of b){if(x<t0||x>t+W)continue;const X=(x-t0)*pxs;const dn=ds.has(x);g.strokeStyle=dn?'#ff9f1c':'rgba(255,255,255,0.75)';g.lineWidth=dn?3:1.2;
+  g.beginPath();g.moveTo(X,0);g.lineTo(X,h);g.stroke();}
+ g.strokeStyle='#3b82f6';g.lineWidth=2;g.beginPath();g.moveTo(w/2,0);g.lineTo(w/2,h);g.stroke();
+ const sk=document.querySelector(`.seek[data-p=${p}]`);if(document.activeElement!==sk)sk.value=Math.round(1000*t/buf.duration);
+ $('#t'+p).textContent=fmt(t)+' / '+fmt(buf.duration);
+ $('#s'+p).textContent=(P[p].shift?`one moved ${P[p].shift>0?'+':''}${P[p].shift}`:'')+(P[p].half?' · half beat':'');
+ document.querySelector(`.play[data-p=${p}]`).textContent=P[p].src?'Pause':'Play';
+ document.querySelector(`.clk[data-p=${p}]`).classList.toggle('on',P[p].clicks);}
+const fmt=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
+function seek(p,s){const was=!!P[p].src;stop(p);P[p].pos=Math.max(0,Math.min(buf.duration-0.5,s));if(was)play(p);}
+async function save(choice){const id=list[i];const body={id,grid:choice,status:tr.status};
+ if(choice==='A'||choice==='B'){const [b,d]=grid(choice);body.shift=P[choice].shift;body.half=P[choice].half;
+  body.bpm=+(choice==='A'?tr.fa:tr.fb).toFixed(2);body.labels={beats:b,downbeats:d,bpm:body.bpm,source:choice==='A'?'rekordbox':'beat_this'};}
+ else{const v=parseFloat($('#bpmIn').value);if(v>0)body.bpm=v;}
+ ans[id]=body;await fetch('/api/answer',{method:'POST',body:JSON.stringify(body)});if(i<list.length-1){i++;load();}}
+document.querySelectorAll('.play').forEach(e=>e.onclick=()=>toggle(e.dataset.p));
+document.querySelectorAll('.clk').forEach(e=>e.onclick=()=>{P[e.dataset.p].clicks=!P[e.dataset.p].clicks;});
+document.querySelectorAll('.seek').forEach(e=>e.oninput=()=>{if(buf)seek(e.dataset.p,buf.duration*e.value/1000);});
+document.querySelectorAll('.dl').forEach(e=>e.onclick=()=>{P[e.dataset.p].shift--;setActive(e.dataset.p);});
+document.querySelectorAll('.dr').forEach(e=>e.onclick=()=>{P[e.dataset.p].shift++;setActive(e.dataset.p);});
+document.querySelectorAll('.half').forEach(e=>e.onclick=()=>{P[e.dataset.p].half=!P[e.dataset.p].half;setActive(e.dataset.p);});
+['A','B'].forEach(p=>$('#c'+p).onclick=ev=>{setActive(p);});
+$('#useA').onclick=()=>save('A');$('#useB').onclick=()=>save('B');$('#neither').onclick=()=>save('N');
+$('#skip').onclick=()=>{if(i<list.length-1){i++;load();}};$('#prev').onclick=()=>{if(i>0){i--;load();}};
+document.onkeydown=e=>{if(e.target.id==='bpmIn'&&e.key!=='Enter')return;const k=e.key.toLowerCase();
+ if(k===' '){e.preventDefault();toggle(active);}else if(k==='tab'){e.preventDefault();setActive(active==='A'?'B':'A');}
+ else if(k==='arrowleft')seek(active,now(active)-5);else if(k==='arrowright')seek(active,now(active)+5);
+ else if(k==='c')P[active].clicks=!P[active].clicks;else if(k==='[')P[active].shift--;else if(k===']')P[active].shift++;
+ else if(k==='\\')P[active].half=!P[active].half;else if(k==='a')save('A');else if(k==='b')save('B');else if(k==='n'||k==='enter'&&e.target.id==='bpmIn')save('N');
+ else if(k==='s'){if(i<list.length-1){i++;load();}}};
+init();
+</script></body></html>
