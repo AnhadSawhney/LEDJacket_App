@@ -35,9 +35,11 @@ import tension_data as T
 DATA = T.B.DATA
 N_TT = T.N_TT
 O_DROP, O_REL, O_BUILD, O_TTD, O_TTR, N_OUT = 6, 7, 8, 9, 9 + N_TT, 9 + 2 * N_TT
-SRC_P = (("an_", 0.2), ("rv_", 0.35), ("yd_", 0.15), ("lib", 0.3))
+SRC_P = (("an_", 0.15), ("rv_", 0.3), ("yd_", 0.1), ("lib", 0.45))
 KEYS = ("section", "drop", "rel", "build", "ttd", "ttr", "m_drop", "m_rel", "m_build", "m_ttd", "m_ttr")
 CLOCK = (16, 32, 64, 128)  # phrase clocks, in beats
+BAR0 = 78                  # first of the four bar-position features (slow_dataset.beat_features)
+BAR_ROT = 0.35             # share of training excerpts whose bar position is rotated
 
 
 def clock(n, offset):
@@ -113,6 +115,9 @@ def batch(pools, bs, rng, max_len=1200):
         if rng.random() < 0.5:                                    # hide a random band of mel bins
             w = rng.randrange(4, 14); b0 = rng.randrange(0, 64 - w)
             f[:, b0:b0 + w] = f[:, :64].mean()
+        if rng.random() < BAR_ROT:                                # the engine's bar phase is wrong on about a fifth of songs
+            c0 = 0 if rng.random() < 0.6 else rng.randrange(n)    # for the whole excerpt, or slipping part-way through
+            f[c0:, BAR0:BAR0 + 4] = np.roll(f[c0:, BAR0:BAR0 + 4], rng.randrange(1, 4), axis=1)
         x[i, :n] = with_clock(f, rng.randrange(128))
         out["section"][i, :n] = t["section"][a:b]
         out["ttd"][i, :n] = t["ttd_c"][a:b]
@@ -311,6 +316,9 @@ def main():
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
     tracks = [load(p) for d in a.data.split(",") for p in sorted(glob.glob(os.path.join(DATA, d, "*.npz")))]
+    # Where the look-ahead teacher has marked a song (tension_pseudo.py), its marks replace the rule-made ones.
+    pl = {t["id"][3:] for t in tracks if t["id"].startswith("pl_")}
+    tracks = [t for t in tracks if t["id"] not in pl]
     if a.all_an:
         for t in tracks:
             if t["src"] == "an_":

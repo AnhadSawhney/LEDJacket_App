@@ -21,6 +21,9 @@ import tension_decode as D
 import tension_train as M
 
 
+GATES = (0.0, 0.3, 0.5, 0.7)
+
+
 def class_prior(tracks, key):
     c = np.ones(T.N_TT)
     for t in tracks:
@@ -33,10 +36,16 @@ def ok(khat, k):
     return khat >= 0 and abs(khat - k) <= max(1, k // 8)
 
 
-def score(tracks, ys, lo, key, tt, prior, temper):
+def track(ys, lo, prior, temper):
+    """The tracker's (beats to go, confidence) for every song."""
+    return [D.run(y[:, lo:lo + T.N_TT], prior ** temper) for y in ys]
+
+
+def score(tracks, runs, key, tt, gate=0.0):
+    """`gate`: a count held with less confidence than this is treated as nothing in sight."""
     leads, zero, fa, n_far = [], [], 0, 0
-    for t, y in zip(tracks, ys):
-        k, _ = D.run(y[:, lo:lo + T.N_TT], prior ** temper)
+    for t, (k, conf) in zip(tracks, runs):
+        k = np.where(conf >= gate, k, -1)
         m = t["m_" + key]
         for j in np.flatnonzero(t[key] >= 1.0):
             if m[j] <= 0:
@@ -55,21 +64,29 @@ def score(tracks, ys, lo, key, tt, prior, temper):
                 on_beat=round(float(np.mean(zero)), 3), false=round(fa / max(n_far, 1), 4))
 
 
-def main(model_dir, temper=1.0):
+def main(model_dir, temper=1.0, data="tension_data,tension_data_eng"):
     ck = torch.load(os.path.join(model_dir, "best.pt"), map_location="cpu", weights_only=False)
     net = M.TensionNet(ck["n_in"], ck["hidden"])
     net.load_state_dict(ck["state"])
-    tracks = [M.load(p) for p in sorted(glob.glob(os.path.join(M.DATA, "tension_data", "*.npz")))]
+    tracks = [M.load(p) for d in data.split(",") for p in sorted(glob.glob(os.path.join(M.DATA, d, "*.npz")))]
     train = [t for t in tracks if t["split"] == "train"]
     pd, pr = class_prior(train, "ttd"), class_prior(train, "ttr")
     test = [t for t in tracks if t["split"] == "test"]
-    ys = M.predict(net, test, "cpu")
-    for src in ("an_", "rv_"):
-        z = [(t, y) for t, y in zip(test, ys) if t["src"] == src]
+    dev = "cuda" if torch.cuda.is_available() else "cpu"
+    ys = M.predict(net.to(dev), test, dev)
+    for src, eng in (("an_", False), ("an_", True), ("rv_", False), ("rv_", True)):
+        z = [(t, y) for t, y in zip(test, ys) if t["src"] == src and t["eng"] == eng]
+        if not z:
+            continue
         ts, yy = [a for a, _ in z], [b for _, b in z]
-        print(src, "drop", score(ts, yy, M.O_TTD, "drop", "ttd", pd, temper), flush=True)
+        name = src + ("engine beats" if eng else "label grid")
+        runs = track(yy, M.O_TTD, pd, temper)
+        for g in GATES:
+            print(name, "drop    gate %.2f" % g, score(ts, runs, "drop", "ttd", g), flush=True)
         if src == "rv_":
-            print(src, "release", score(ts, yy, M.O_TTR, "rel", "ttr", pr, temper), flush=True)
+            runs = track(yy, M.O_TTR, pr, temper)
+            for g in GATES:
+                print(name, "release gate %.2f" % g, score(ts, runs, "rel", "ttr", g), flush=True)
 
 
 if __name__ == "__main__":

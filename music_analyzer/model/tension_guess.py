@@ -50,11 +50,7 @@ def _job(tid):
         return tid, repr(e)
 
 
-def main(model_dir, workers=6):
-    import torch
-    import beat_review as R
-    import tension_train as M
-    ids = [i for i in R.ITEMS]
+def cache(ids, workers):
     todo = [i for i in ids if not os.path.exists(os.path.join(CACHE, i + ".npz"))]
     print(len(ids), "songs,", len(todo), "need features", flush=True)
     bad = {}
@@ -65,6 +61,26 @@ def main(model_dir, workers=6):
                     bad[tid] = err
                 if n % 100 == 99:
                     print(n + 1, "of", len(todo), "errors", len(bad), flush=True)
+    return bad
+
+
+def library_ids():
+    """Every library song with a rekordbox grid (the review list and the ones nobody disputes)."""
+    import beat_review as R
+    fusion = json.load(open(os.path.join(T.B.DATA, "beat_data", "rekordbox_fusion.json")))
+    return sorted(t for t in fusion if os.path.exists(os.path.join(R.RB, t + ".json")))
+
+
+def main(model_dir, workers=6):
+    import beat_review as R
+    if model_dir == "features":     # only fill the feature cache, for the whole library (tension_pseudo.py)
+        bad = cache(library_ids(), workers)
+        print("done", "errors", len(bad), list(bad.items())[:3], flush=True)
+        return
+    import torch
+    import tension_train as M
+    ids = [i for i in R.ITEMS]
+    bad = cache(ids, workers)
     ck = torch.load(os.path.join(model_dir, "best.pt"), map_location="cpu", weights_only=False)
     net = M.TensionNet(ck["n_in"], ck["hidden"])
     net.load_state_dict(ck["state"])

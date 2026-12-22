@@ -50,8 +50,9 @@ def audio_paths():
             out.setdefault(tid, p)
     for p in glob.glob(os.path.join(T.GT, "rekordbox_grids", "*.json")):
         tid = os.path.basename(p)[:-5]
-        if os.path.exists(os.path.join(SRC, "an_" + tid + ".npz")):
-            out["an_" + tid] = json.load(open(p))["path"]
+        for pre in ("an_", "pl_"):
+            if os.path.exists(os.path.join(SRC, pre + tid + ".npz")):
+                out[pre + tid] = json.load(open(p))["path"]
     return out
 
 
@@ -114,8 +115,10 @@ def main():
     workers = int(sys.argv[2]) if len(sys.argv) > 2 else 6
     paths = audio_paths()
     ids = [os.path.basename(p)[:-4] for p in sorted(glob.glob(os.path.join(SRC, "*.npz")))]
-    # Anhad's songs first, then the rest in a fixed shuffle so every source fills in evenly.
-    rest = [i for i in ids if not i.startswith("an_")]
+    # Anhad's songs first, then the rest shuffled so every source fills in evenly. A library song the
+    # look-ahead teacher has marked (pl_) is done once, with those marks.
+    pl = {i[3:] for i in ids if i.startswith("pl_")}
+    rest = [i for i in ids if not i.startswith("an_") and i not in pl]
     np.random.RandomState(0).shuffle(rest)
     ids = [i for i in ids if i.startswith("an_")] + rest
     todo = [i for i in ids if not os.path.exists(os.path.join(OUT, i + ".npz"))]
