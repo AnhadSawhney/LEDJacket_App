@@ -238,7 +238,16 @@ def items():
     return out
 
 
-ITEMS = items()
+_items = []
+_items_lock = threading.Lock()
+
+
+def get_items():
+    """The disputed songs. Slow the first time, so the server starts without waiting for it."""
+    with _items_lock:
+        if not _items:
+            _items.extend(items())
+        return _items
 
 
 def title(tid):
@@ -268,7 +277,7 @@ def _bp_tracks():
         sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "model"))
         import bpm_lookup
         ts = bpm_lookup.tracks()
-        first = set(ITEMS)
+        first = set(get_items())
         ts.sort(key=lambda t: t["id"] not in first)
         _bp.extend(ts)
     return _bp
@@ -330,6 +339,8 @@ class H(BaseHTTPRequestHandler):
         p = unquote(self.path)
         if p == "/":
             return self.send(PAGE(), "text/html; charset=utf-8")
+        if p == "/sections" or p.startswith("/api/sec/"):
+            return section_review.get(self, p)
         if p == "/api/bp_todo":
             db = json.load(open(BP, encoding="utf-8")) if os.path.exists(BP) else {}
             return self.send([t for t in bp_tracks() if t["id"] not in db])
@@ -339,7 +350,7 @@ class H(BaseHTTPRequestHandler):
             web = load_web()
             st, shown, auto = {}, [], 0
             os.makedirs(LAB, exist_ok=True)
-            for t in ITEMS:
+            for t in get_items():
                 try:
                     r = resolve(t, web)
                 except Exception:
@@ -403,6 +414,8 @@ class H(BaseHTTPRequestHandler):
                 db[r["id"]] = bp_match(r)
                 json.dump(db, open(BP, "w", encoding="utf-8"), ensure_ascii=False)
             return self.send({"ok": True, "n": len(db), "match": db[r["id"]].get("bpm")})
+        if self.path.startswith("/api/sec/"):
+            return section_review.post(self, self.path, json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
         if self.path == "/api/prefs":
             json.dump(json.loads(self.rfile.read(int(self.headers["Content-Length"]))), open(PREFS, "w"))
             return self.send({"ok": True})
@@ -423,8 +436,11 @@ class H(BaseHTTPRequestHandler):
         self.send({"ok": True, "n": len(a)})
 
 
+sys.modules.setdefault("beat_review", sys.modules[__name__])  # section_review imports this module back
+import section_review  # noqa: E402
+
 if __name__ == "__main__":
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 8765
-    print(f"{len(ITEMS)} disputed tracks; open http://127.0.0.1:{port}", flush=True)
+    print(f"open http://127.0.0.1:{port} (drops) or http://127.0.0.1:{port}/sections (sections)", flush=True)
     threading.Thread(target=bp_tracks, daemon=True).start()
     ThreadingHTTPServer(("127.0.0.1", port), H).serve_forever()

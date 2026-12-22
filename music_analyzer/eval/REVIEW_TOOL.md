@@ -26,3 +26,25 @@ In PowerShell, from this folder:
 `LEDJacket_music_data\groundtruth\beat_review_v2.json`, with the final beats per song in
 `groundtruth\beat_review_labels\`. New answers do not reach the models by themselves: ask Claude to
 retrain with them.
+
+# Section editor: correcting djay's song structure
+
+Double-click `start_section_review.cmd` in the same folder, or click "section review" at the top of the drop page.
+It lists only the songs whose djay result looks wrong, worst first, and says why each one is there. djay's
+sections are already filled in, so you correct them instead of starting from nothing.
+
+1. Step through the changes with `E` and `Q`. `H` plays from 4 seconds before the selected one.
+2. Fix what is wrong:
+   - **Missing:** press the section's key as it starts: `I` intro, `V` verse, `P` pre-chorus, `C` chorus, `U` buildup,
+     `D` drop, `G` groove, `B` break, `N` breakdown, `O` outro. The rest have buttons. It snaps to the nearest bar.
+   - **Wrong name:** click its coloured block and pick the type from the list.
+   - **Wrong place:** drag its line in the spectrogram, or move it a bar with `,` and `.`.
+   - **Shouldn't be there:** select it and press `Del`.
+   - **Letters:** two drops with the same music are both A. Different music gets another letter with `L`.
+3. Press `Enter` to save, also when nothing was wrong. `S` skips, `Z` undoes, `X` marks a song that can't be labelled.
+
+If the bars are off, `[` and `]` move them a beat, and the Grid list switches to rekordbox's or Beat This!'s beats.
+Unsaved edits are kept in the browser when you leave a song.
+
+Answers go to `LEDJacket_music_data\groundtruth\section_labels\`, one file per song with every section's start, end,
+type and letter, plus the beats and bars. `section_queue.py` rebuilds the list of songs; it never touches the answers.

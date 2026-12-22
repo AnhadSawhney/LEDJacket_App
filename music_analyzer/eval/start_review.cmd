@@ -13,12 +13,12 @@ if not exist "%PY%" (
 netstat -ano | findstr /c:"127.0.0.1:8765 " | findstr LISTENING >nul
 if not errorlevel 1 (
   echo It is already running, opening the page.
-  start "" http://127.0.0.1:8765
+  start "" http://127.0.0.1:8765/%~1
   exit /b 0
 )
 echo Starting. The page opens by itself when it is ready.
 echo Answers are saved each time you press Submit. Close this window to stop the tool.
-start "" /b powershell -NoProfile -Command "for($i=0;$i -lt 90;$i++){try{$null=Invoke-WebRequest http://127.0.0.1:8765/ -UseBasicParsing -TimeoutSec 3;Start-Process http://127.0.0.1:8765;break}catch{Start-Sleep 1}}"
+start "" /b powershell -NoProfile -Command "for($i=0;$i -lt 90;$i++){try{$null=Invoke-WebRequest http://127.0.0.1:8765/ -UseBasicParsing -TimeoutSec 3;Start-Process http://127.0.0.1:8765/%~1;break}catch{Start-Sleep 1}}"
 "%PY%" -u beat_review.py
 echo.
 echo The tool stopped. If there is an error above, copy it to Claude.
