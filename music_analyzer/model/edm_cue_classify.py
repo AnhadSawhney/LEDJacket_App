@@ -1,0 +1,180 @@
+"""Say what kind of moment each EDM-CUE cue point marks.
+
+EDM-CUE (ETH-DISCO) is four DJs' rekordbox libraries: exact beat grids and hand-placed cues,
+but no names on the cues. The DJ already says WHERE something changes; the look-ahead teacher
+(tension_pseudo.py) says WHAT: a drop, a break, a build-up, or just the next phrase.
+
+python edm_cue_classify.py features [workers]   per-beat features on the DJ's grid
+python edm_cue_classify.py classify             check on expert labels, then cues.json
+
+Needs the audio (groundtruth/edm_cue/audio). The upload's offset against the DJ's file comes
+from eval.py edmcue_ref; tracks whose grid does not fit are left out.
+"""
+import collections
+import json
+import os
+import sys
+from multiprocessing import Pool
+
+import numpy as np
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, "..", "eval"))
+sys.path.insert(0, HERE)
+import tension_data as T  # noqa: E402
+
+EC = os.path.join(T.GT, "edm_cue")
+CACHE = os.path.join(EC, "features")
+OUT = os.path.join(EC, "cues.json")
+SEC = ("none", "intro", "build", "drop", "break", "outro")
+
+
+def rows():
+    import pyarrow.parquet as pq
+    return {str(r["id"]): r for f in ("train", "valid") for r in pq.read_table(os.path.join(EC, f + ".parquet")).to_pylist()}
+
+
+def _job(it):
+    tid = it["id"][3:]
+    fp = os.path.join(CACHE, tid + ".npz")
+    if os.path.exists(fp):
+        return tid, None
+    try:
+        import eval as E
+        ref = E.edmcue_ref(it, {})
+        if not ref["usable"]:
+            return tid, "grid does not fit (%.2f)" % ref["grid_fit"]
+        g = it["grid"]
+        P = 60.0 / g["bpm"]
+        off = (ref["beats"][0] - g["start_pos"]) % P       # same master, so the shift is the short way round
+        off = off - P if off > P / 2 else off
+        beats = np.array(ref["beats"])
+        first = int(round((beats[0] - g["start_pos"] - off) / P))
+        downs = beats[(-first) % 4::4]                     # bar lines as the DJ set them
+        feat, bt = T.review_features(it["audio"], beats, downs)
+        with open(fp + ".partial", "wb") as fh:
+            np.savez_compressed(fh, feat=feat, beat_t=bt.astype(np.float32), off=off)
+        os.replace(fp + ".partial", fp)
+        return tid, None
+    except Exception as e:
+        return tid, repr(e)
+
+
+def features(workers):
+    import eval as E
+    os.makedirs(CACHE, exist_ok=True)
+    its = [i for i in E.items() if i["id"].startswith("ec_")]
+    bad = {}
+    with Pool(workers) as p:
+        for n, (tid, err) in enumerate(p.imap_unordered(_job, its)):
+            if err:
+                bad[tid] = err
+            if n % 20 == 19:
+                print(n + 1, "of", len(its), "left out", len(bad), flush=True)
+    print("done", len(its), "left out", len(bad), list(bad.items())[:5], flush=True)
+
+
+def load_teacher():
+    import torch
+    import tension_pseudo as P
+    import tension_train as M
+    ck = torch.load(os.path.join(P.OUT, "best.pt"), map_location="cpu", weights_only=False)
+    net = P.Teacher(ck["n_in"])
+    net.load_state_dict(ck["state"])
+    dev = "cuda" if torch.cuda.is_available() else "cpu"
+    torch.set_num_threads(2)
+    net.eval().to(dev)
+
+    def run(feat):
+        with torch.no_grad():
+            y = net(torch.from_numpy(M.with_clock(feat, 0))[None].to(dev))[0].cpu().numpy()
+        s = np.exp(y[:, :6] - y[:, :6].max(1, keepdims=True))
+        return M.sig(y[:, M.O_DROP]), M.sig(y[:, M.O_REL]), s / s.sum(1, keepdims=True)
+    return run
+
+
+def kind(j, pd, pr, sec, thr=0.5):
+    """What starts at beat j: (name, drop probability)."""
+    n = len(pd)
+    d = float(pd[max(0, j - 1):j + 2].max())
+    after = sec[j:min(n, j + 16)].mean(0)
+    a = int(after.argmax())
+    b = int(sec[max(0, j - 16):j].mean(0).argmax()) if j > 0 else -1
+    if d >= thr:
+        return "drop", d
+    if b == a:
+        return "same (" + SEC[a] + ")", d
+    return SEC[a], d
+
+
+def check(run):
+    """Accuracy when told where a section starts, on songs the teacher never saw."""
+    import glob
+    conf = collections.Counter()
+    hit = far = nfar = nan = 0
+    for p in sorted(glob.glob(os.path.join(T.OUT, "*.npz"))):
+        b = os.path.basename(p)
+        if not b.startswith(("rv_", "an_")):
+            continue
+        d = np.load(p, allow_pickle=True)
+        if str(d["split"]) != "test":
+            continue
+        pd, pr, sec = run(d["feat"])
+        if b.startswith("an_"):
+            j = int(np.argmax(d["drop"]))
+            nan += 1
+            hit += kind(j, pd, pr, sec)[0] == "drop"
+            for o in (-64, -32):                           # phrase lines before his drop, known not to be drops
+                if j + o >= 16:
+                    nfar += 1
+                    far += kind(j + o, pd, pr, sec)[0] == "drop"
+        else:
+            for j in np.flatnonzero(d["rel"] >= 1):
+                true = "drop" if d["drop"][j] >= 1 else SEC[int(d["section"][j])] if d["section"][j] >= 0 else "?"
+                conf[(true, kind(j, pd, pr, sec)[0])] += 1
+    tp = sum(v for (t, k), v in conf.items() if t == k == "drop")
+    print("expert set (house/techno): drop precision %.2f recall %.2f" % (
+        tp / max(1, sum(v for (t, k), v in conf.items() if k == "drop")), tp / max(1, sum(v for (t, k), v in conf.items() if t == "drop"))))
+    for t in sorted({t for t, _ in conf}):
+        print("  true", t, dict(collections.Counter({k: v for (a, k), v in conf.items() if a == t}).most_common(6)))
+    print("Anhad's held-out drops called drop: %d of %d; his non-drop phrase lines called drop: %d of %d" % (hit, nan, far, nfar))
+
+
+def classify():
+    import glob
+    run = load_teacher()
+    check(run)
+    meta = rows()
+    out, c, base, per = {}, collections.Counter(), collections.Counter(), collections.Counter()
+    for p in sorted(glob.glob(os.path.join(CACHE, "*.npz"))):
+        tid = os.path.basename(p)[:-4]
+        d = np.load(p)
+        bt = d["beat_t"]
+        pd, pr, sec = run(d["feat"])
+        js = {}
+        for t in sorted(meta[tid]["cue_pts"]):
+            j = int(np.argmin(np.abs(bt - (t + float(d["off"])))))
+            if abs(bt[j] - t - float(d["off"])) < 0.06:
+                js[j] = t
+        res = []
+        for j in js:
+            k, q = kind(j, pd, pr, sec)
+            res.append(dict(cue=js[j], time=float(bt[j]), kind=k, p_drop=round(q, 3)))
+            c[k] += 1
+        for j in range(min(js, default=0) % 64, len(bt) - 16, 64):    # phrase lines of the same song he did not mark
+            if all(abs(j - i) > 2 for i in js):
+                base[kind(j, pd, pr, sec)[0]] += 1
+        peaks = [i for i in range(len(pd)) if pd[i] >= 0.8 and pd[i] == pd[max(0, i - 8):i + 9].max()]
+        per["teacher drops"] += len(peaks)
+        per["teacher drops on a cue"] += sum(any(abs(i - j) <= 1 for j in js) for i in peaks)
+        per["songs with a drop cue"] += any(r["kind"] == "drop" for r in res)
+        out[tid] = dict(title=meta[tid]["title"], artists=meta[tid]["artists"], cues=res)
+    json.dump(out, open(OUT, "w"), indent=1)
+    n, m = sum(c.values()), sum(base.values())
+    print(len(out), "songs,", n, "cues:", [(k, v, "%.0f%%" % (100 * v / n)) for k, v in c.most_common()])
+    print("unmarked phrase lines:", m, [(k, "%.0f%%" % (100 * v / max(m, 1))) for k, v in base.most_common()])
+    print(dict(per))
+
+
+if __name__ == "__main__":
+    features(int(sys.argv[2]) if len(sys.argv) > 2 else 6) if sys.argv[1] == "features" else classify()
