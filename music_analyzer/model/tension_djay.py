@@ -61,22 +61,26 @@ def build(src, dst, secs):
     return len(drop_t), len(di), off
 
 
+def sections():
+    """id -> djay's sections, for every song it cut into more than one."""
+    rows = [json.loads(line) for line in open(SECTIONS, encoding="utf-8")]
+    return {s["id"]: s["sections"] for s in rows if len(s["sections"]) > 1}
+
+
 def main():
-    djay = {}
-    for line in open(SECTIONS, encoding="utf-8"):
-        s = json.loads(line)
-        if len(s["sections"]) > 1:
-            djay[s["id"]] = s["sections"]
+    djay = sections()
     for folder in (T.OUT, T.OUT + "_eng"):
         have = {os.path.basename(p)[:-4] for p in glob.glob(os.path.join(folder, "*.npz"))}
         mine = {i[3:] for i in have if i.startswith("an_")}
-        jobs = {}
+        # Songs only djay knows: tension_more.py has their features.
+        more = folder.replace("tension_data", "tension_feats")
+        jobs = {k: p for p in glob.glob(os.path.join(more, "*.npz")) for k in [os.path.basename(p)[:-4]] if k in djay and k not in mine}
         for i in sorted(have):
             tid = i[3:] if i.startswith("pl_") else i
             if tid in djay and tid not in mine:
-                jobs[tid] = i
+                jobs[tid] = os.path.join(folder, i + ".npz")
         with ThreadPoolExecutor(8) as ex:
-            res = list(ex.map(lambda k: build(os.path.join(folder, jobs[k] + ".npz"), os.path.join(folder, "dj_" + k), djay[k]), jobs))
+            res = list(ex.map(lambda k: build(jobs[k], os.path.join(folder, "dj_" + k), djay[k]), jobs))
         off = np.array([o for r in res for o in r[2]] or [0])
         kinds = collections.Counter(i[:3] if i[:3] in ("an_", "rv_", "yd_", "ec_", "pl_") else "plain" for i in have if not i.startswith("dj_"))
         print(os.path.basename(folder), dict(kinds), "| with djay's marks:", len(jobs), "songs,", sum(r[1] for r in res), "of",

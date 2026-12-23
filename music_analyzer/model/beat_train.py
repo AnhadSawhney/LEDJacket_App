@@ -193,7 +193,7 @@ def main():
         by_src.setdefault(source(t.id), []).append(t)
     for t in val:
         vby.setdefault(source(t.id), []).append(t)
-    base_w = {"lib": 0.4, "rv": 0.3, "ec": 0.2, "ms": 0.1}
+    base_w = {"lm": 0.35, "lib": 0.25, "rv": 0.22, "ec": 0.15, "ms": 0.03}  # lm: liked songs, most of the settled grids
     weights = {k: base_w.get(k, 0.1) for k in by_src}
     vweights = {k: base_w.get(k, 0.1) for k in vby}
     print({k: len(v) for k, v in by_src.items()}, "val", {k: len(v) for k, v in vby.items()}, flush=True)
