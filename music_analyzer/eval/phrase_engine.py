@@ -24,7 +24,7 @@ sys.path.insert(0, os.path.join(HERE, "..", "model"))
 import tension_train as M  # noqa: E402
 import tension_engine as E  # noqa: E402
 
-LIB = os.environ.get("LJ_AUDIO", "E:/LEDJacket_music")
+LIB = os.environ.get("LJ_AUDIO", "D:/LEDJacket_Data/LEDJacket_music")
 
 
 def audio(i):

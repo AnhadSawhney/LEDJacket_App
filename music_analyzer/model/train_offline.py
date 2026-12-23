@@ -1,4 +1,4 @@
-"""Train the beat model and the tension model one after the other, without internet, with the external drive attached.
+"""Train the beat model and the tension model one after the other, without internet, with the training library on D: (or on a USB drive).
 
   train_offline.cmd                 # double-click: starts, or carries on where it stopped
   python train_offline.py --quick       # a short trial of the whole chain
@@ -26,6 +26,7 @@ QUICK = "--quick" in sys.argv
 RUN = os.environ.get("LJ_RUN", "C:/Users/Anhad/Documents-Unsynced/LEDJacket_music_data/training_runs") + ("/trial" if QUICK else "")
 FAKE = os.path.join(RUN, "pretend_drive_is_gone")  # tests only: while this file exists the drive counts as gone
 MARK = "LEDJacket_music/library_id.txt"
+PLACES = [d + f for d in "D" + string.ascii_uppercase.replace("D", "") for f in (":/LEDJacket_Data/", ":/")]  # D: first
 JOBS = [
     ("beat_v4", "Beat detector", "beat_train.py", ["beat_data"],
      ["--steps", "2000" if QUICK else "20000", "--lr", "5e-4"], 2000 if QUICK else 20000, r"^step (\d+)"),
@@ -77,9 +78,9 @@ class Drive(threading.Thread):
         if os.environ.get("LJ_TRAIN_DATA"):  # a copy of the training data on another disk
             r = os.environ["LJ_TRAIN_DATA"]
             return r if os.path.exists(r + "/library_id.txt") else None
-        for d in "E" + string.ascii_uppercase.replace("E", ""):
-            if os.path.exists(d + ":/" + MARK):
-                return d + ":/LEDJacket_music"
+        for d in PLACES:
+            if os.path.exists(d + MARK):
+                return d + "LEDJacket_music"
         return None
 
     def answers(self, wait=12):
@@ -301,7 +302,7 @@ def main():
         sys.exit("The training is already running in another window.")
     drive = Drive()
     if not drive.answers():
-        print("Attach the external drive (E:, folder LEDJacket_music). Waiting for it ...", flush=True)
+        print("The training library (D:/LEDJacket_Data/LEDJacket_music) is not there. Waiting for it ...", flush=True)
         while not drive.answers():
             time.sleep(3)
     if "--no-remount" not in sys.argv:

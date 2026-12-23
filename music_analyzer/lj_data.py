@@ -1,8 +1,8 @@
-"""Where the training library is. It lives on an external drive, in <drive>:/LEDJacket_music (see the README.md there).
+"""Where the training library is. It lives in D:/LEDJacket_Data/LEDJacket_music (see the README.md there).
 
   from lj_data import DATA, lib_path
 
-DATA is the library's folder on whichever drive letter it got; LJ_DATA overrides it. When the drive is not attached this
+DATA is the library's folder, looked for on every drive, D: first; LJ_DATA overrides it. When it is not found this
 stops with a message asking for it, so nothing starts on a missing or half library. lib_path() turns a path saved before
 the move (or under another drive letter) into the file's place now.
 """
@@ -23,7 +23,7 @@ for _g, _n in {"songs": "library library_more giantsteps mshoxxdb extra live_set
 
 def find():
     env = os.environ.get("LJ_DATA") or os.environ.get("LJ_MUSIC_DATA")
-    for r in [env] if env else [d + ":/" + NAME for d in "E" + string.ascii_uppercase.replace("E", "")]:
+    for r in [env] if env else [d + f + NAME for d in "D" + string.ascii_uppercase.replace("D", "") for f in (":/LEDJacket_Data/", ":/")]:
         if os.path.exists(os.path.join(r, MARKER)):
             return r.replace("\\", "/").rstrip("/")
     return None
@@ -31,7 +31,7 @@ def find():
 
 DATA = find()
 if DATA is None:
-    sys.exit("The training library is not here. Attach the external drive (E:, folder " + NAME + ") and try again.")
+    sys.exit("The training library is not here. It should be in D:/LEDJacket_Data/" + NAME + "; LJ_DATA can point to another place.")
 
 
 def lib_path(path):

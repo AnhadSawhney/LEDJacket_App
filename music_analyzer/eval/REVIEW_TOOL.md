@@ -1,7 +1,7 @@
 # Review tool: checking beat grids and marking drops
 
 ## Start
-0. Plug in the external drive (E:). The songs and your answers are on it, and the tool asks for it if it is missing.
+0. The songs and your answers are in `D:\LEDJacket_Data\LEDJacket_music`. No external drive is needed.
 1. In File Explorer, open `LEDJacket_App\music_analyzer\eval` and double-click `start_review.cmd`.
 2. A black window opens, and the page follows in your browser once the tool is ready. If it doesn't,
    go to http://127.0.0.1:8765 yourself.
@@ -24,7 +24,7 @@ In PowerShell, from this folder:
     & "C:\Users\Anhad\Documents-Unsynced\LEDJacket_music_data\venv\Scripts\python.exe" -u beat_review.py
 
 ## Where the answers go
-`E:\LEDJacket_music\groundtruth\beat_review_v2.json`, with the final beats per song in
+`D:\LEDJacket_Data\LEDJacket_music\groundtruth\beat_review_v2.json`, with the final beats per song in
 `groundtruth\beat_review_labels\`. New answers do not reach the models by themselves: ask Claude to
 retrain with them.
 
@@ -59,5 +59,5 @@ sections are already filled in, so you correct them instead of starting from not
 If the bars are off, `[` and `]` move them a beat, and the Grid list switches to rekordbox's or Beat This!'s beats.
 Unsaved edits are kept in the browser when you leave a song.
 
-Answers go to `E:\LEDJacket_music\groundtruth\section_labels\`, one file per song with every section's start, end,
+Answers go to `D:\LEDJacket_Data\LEDJacket_music\groundtruth\section_labels\`, one file per song with every section's start, end,
 type and letter, plus the beats and bars. `section_queue.py` rebuilds the list of songs; it never touches the answers.

@@ -1,7 +1,7 @@
 """Score the music analysis engine against labelled music.
 
 The audio and the labels are not in this repository. They live in a data folder
-(LEDJacket_music on the external drive, see lj_data.py).
+(LEDJacket_music on D:, see lj_data.py).
 
 Sources of truth, best first:
   * mshoxxDB (CC BY-NC-SA): 18 electronic tracks with stems, per-instrument MIDI and tempo.

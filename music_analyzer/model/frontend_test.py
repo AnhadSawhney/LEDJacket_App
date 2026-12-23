@@ -4,7 +4,7 @@
   python frontend_test.py train <variant> [seed] [steps]
   python frontend_test.py cost                  what each variant costs per second of audio
 
-Works in WORK (LJ_FRONT, default D:/LEDJacket_train/frontend). Every variant is causal at 100 frames/s: a frame uses only
+Works in WORK (LJ_FRONT, default D:/LEDJacket_Data/LEDJacket_music/work/frontend). Every variant is causal at 100 frames/s: a frame uses only
 samples up to its own end. A long window sees a hit later at full strength, so timing is part of what is tested.
 """
 import glob
@@ -22,8 +22,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import features as F  # noqa: E402
 import lj_data  # noqa: E402
 
-WORK = os.environ.get("LJ_FRONT", "D:/LEDJacket_train/frontend")
-BEATS = os.environ.get("LJ_FRONT_BEATS", "D:/LEDJacket_train/training/beat_data")
+WORK = os.environ.get("LJ_FRONT", "D:/LEDJacket_Data/LEDJacket_music/work/frontend")
+BEATS = os.environ.get("LJ_FRONT_BEATS", "D:/LEDJacket_Data/LEDJacket_music/training/beat_data")
 SR, HOP, SECONDS = 48000, 480, 100
 
 

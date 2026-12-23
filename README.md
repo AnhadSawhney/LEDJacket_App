@@ -22,4 +22,4 @@ build\native\windows_host\music_viewer\Release\music_viewer.exe
 ```
 
 Training data is not in this repository. It lives on the external drive, in
-`E:\LEDJacket_music` (`$LJ_DATA` overrides it). Attach the drive first: the scripts stop and ask for it if it is missing.
+`D:\LEDJacket_Data\LEDJacket_music` (`$LJ_DATA` overrides it). The scripts stop with a message if it is missing.
