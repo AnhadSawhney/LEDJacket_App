@@ -31,7 +31,7 @@ import tension_data as T  # noqa: E402
 import tension_train as M  # noqa: E402
 
 OUT = os.path.join(M.DATA, "models", "tension_teacher")
-CACHE = os.path.join(M.DATA, "tension_review")
+CACHE = os.path.join(M.DATA, "training", "tension_review")
 PL_W = 0.5
 
 
@@ -74,7 +74,7 @@ def an_found(tracks, ys, thr):
 
 def train(epochs, steps=100, bs=16, lr=2e-3):
     os.makedirs(OUT, exist_ok=True)
-    tracks = [M.load(p) for p in sorted(glob.glob(os.path.join(M.DATA, "tension_data", "*.npz")))
+    tracks = [M.load(p) for p in sorted(glob.glob(os.path.join(M.DATA, "training", "tension_data", "*.npz")))
               if not os.path.basename(p).startswith("pl_")]
     sets = {s: [t for t in tracks if t["split"] == s] for s in ("train", "val", "test")}
     pools = {}

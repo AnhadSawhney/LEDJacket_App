@@ -10,7 +10,7 @@ torch.set_num_threads(2)
 rng = np.random.default_rng(0)
 ck = torch.load(os.path.join(S.DATA, "models", sys.argv[1] if len(sys.argv) > 1 else "slow_v0", "best.pt"), weights_only=False)
 net = S.SlowNet(ck["n_in"], ck["hidden"]); net.load_state_dict(ck["state"]); net.eval()
-te = [t for t in (S.load(p) for p in glob.glob(os.path.join(S.DATA, "slow_data", "yd_*.npz"))) if t["split"] == "test" and len(t["drops_s"])]
+te = [t for t in (S.load(p) for p in glob.glob(os.path.join(S.DATA, "training", "slow_data", "yd_*.npz"))) if t["split"] == "test" and len(t["drops_s"])]
 ys = S.predict(net, te, "cpu")
 N = 16
 

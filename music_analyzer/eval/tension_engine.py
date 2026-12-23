@@ -32,7 +32,7 @@ ARGS = ["--quiet", "--model", os.path.join(DATA, "models", "v2", "mid.ljnet"),
 
 
 def run(a, ljslow):
-    path = json.load(open(os.path.join(T.GT, "rekordbox_grids", a["id"] + ".json")))["path"]
+    path = T.B.lib_path(json.load(open(os.path.join(T.GT, "rekordbox_grids", a["id"] + ".json")))["path"])
     with tempfile.TemporaryDirectory() as td:
         wav, tc = os.path.join(td, "a.wav"), os.path.join(td, "t.csv")
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", path, "-ac", "1", "-ar", "48000", wav], check=True)

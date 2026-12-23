@@ -8,7 +8,7 @@ torch.set_num_threads(2)
 name = sys.argv[1] if len(sys.argv) > 1 else "slow_v0"
 ck = torch.load(os.path.join(S.DATA, "models", name, "best.pt"), weights_only=False)
 net = S.SlowNet(ck["n_in"], ck["hidden"]); net.load_state_dict(ck["state"]); net.eval()
-tracks = [S.load(p) for p in glob.glob(os.path.join(S.DATA, "slow_data", "yd_*.npz"))]
+tracks = [S.load(p) for p in glob.glob(os.path.join(S.DATA, "training", "slow_data", "yd_*.npz"))]
 sets = {k: [t for t in tracks if t["split"] == k and len(t["drops_s"])] for k in ("val", "test")}
 pred = {k: S.predict(net, v, "cpu") for k, v in sets.items()}
 

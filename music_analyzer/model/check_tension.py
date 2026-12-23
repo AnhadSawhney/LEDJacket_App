@@ -54,7 +54,7 @@ def main(audio, ljnet, beat, ckpt, ljslow, temper=1.0):
         y = net(torch.from_numpy(eng_f)[None])[0].numpy()
     print("network outputs max abs diff %.5f" % np.abs(y - eng_o).max())
 
-    train = [t for t in (M.load(p) for p in sorted(glob.glob(os.path.join(M.DATA, "tension_data", "*.npz")))) if t["split"] == "train"]
+    train = [t for t in (M.load(p) for p in sorted(glob.glob(os.path.join(M.DATA, "training", "tension_data", "*.npz")))) if t["split"] == "train"]
     for name, lo, key, col in (("drop", M.O_TTD, "ttd", "beats_to_drop"), ("release", M.O_TTR, "ttr", "beats_to_release")):
         k, c = C.run(eng_o[:, lo:lo + T.N_TT], E.class_prior(train, key) ** temper)
         same = k == rows[col].astype(int)

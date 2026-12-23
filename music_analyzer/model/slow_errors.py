@@ -20,7 +20,7 @@ lab = {}
 for l in open(os.path.join(S.DATA, "groundtruth", "yadati", "labels.jsonl"), encoding="utf-8"):
     r = json.loads(l)
     lab["yd_" + str(r["id"])] = r
-te = [t for t in (S.load(p) for p in glob.glob(os.path.join(S.DATA, "slow_data", "yd_*.npz"))) if t["split"] == "test"]
+te = [t for t in (S.load(p) for p in glob.glob(os.path.join(S.DATA, "training", "slow_data", "yd_*.npz"))) if t["split"] == "test"]
 ys = S.predict(net, te, "cpu")
 cat, miss, offs = collections.Counter(), 0, []
 for t, y in zip(te, ys):

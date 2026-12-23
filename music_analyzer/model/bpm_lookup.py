@@ -18,7 +18,8 @@ import urllib.parse
 import urllib.request
 from http.cookiejar import CookieJar
 
-DATA = os.environ.get("LJ_DATA", "C:/Users/Anhad/Documents-Unsynced/LEDJacket_music_data")
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from lj_data import DATA, lib_path  # noqa: E402,F401
 OUT = os.path.join(DATA, "groundtruth", "web_bpm.json")
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36"
 jar = CookieJar()
@@ -112,7 +113,7 @@ def tracks():
         if "_" in tid:
             continue
         r = rows.get(tid, {})
-        info = os.path.join(DATA, "library", "info", tid + ".info.json")
+        info = os.path.join(DATA, "songs", "library", "info", tid + ".info.json")
         j = json.load(open(info, encoding="utf-8")) if os.path.exists(info) else {}
         name = r.get("Track name") or j.get("title") or ""
         artist = r.get("Artist name") or ""
@@ -134,7 +135,7 @@ def main():
     db = json.load(open(OUT, encoding="utf-8")) if os.path.exists(OUT) else {}
     todo = tracks()
     if "only_disputed" in sys.argv:
-        f = json.load(open(os.path.join(DATA, "beat_data", "rekordbox_fusion.json")))
+        f = json.load(open(os.path.join(DATA, "training", "beat_data", "rekordbox_fusion.json")))
         todo = [t for t in todo if not f.get(t["id"], "").startswith("rekordbox")]
     n = 0
     for t in todo:

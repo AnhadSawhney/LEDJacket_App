@@ -11,6 +11,7 @@ import glob
 import hashlib
 import json
 import os
+import sys
 import random
 
 import numpy as np
@@ -19,7 +20,8 @@ import torch.nn as nn
 import torch.nn.functional as Fn
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-DATA = os.environ.get("LJ_MUSIC_DATA", os.path.abspath(os.path.join(REPO, "..", "..", "LEDJacket_music_data")))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from lj_data import DATA, lib_path  # noqa: E402,F401
 
 
 LIB_W = 0.3  # weight of the library's rule-made section/drop labels
@@ -159,7 +161,7 @@ def main():
     ap.add_argument("--cpu", action="store_true", help="train on the CPU (the net is tiny)")
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
-    tracks = [load(p) for p in sorted(glob.glob(os.path.join(DATA, "slow_data", "*.npz")))]
+    tracks = [load(p) for p in sorted(glob.glob(os.path.join(DATA, "training", "slow_data", "*.npz")))]
     tr = [t for t in tracks if t["split"] == "train"]
     va = [t for t in tracks if t["split"] == "val"]
     te = [t for t in tracks if t["split"] == "test"]

@@ -18,7 +18,7 @@ sys.path.insert(0, os.path.join(HERE, "..", "music_eval"))
 import eval as E  # noqa: E402
 
 DATA = E.DATA
-OUT = os.path.join(DATA, "teacher_gt")
+OUT = os.path.join(DATA, "training", "teacher_gt")
 
 
 def role_of(path, base):
@@ -38,7 +38,7 @@ def stem_group(role):
 
 def main():
     import librosa
-    for d in sorted(glob.glob(os.path.join(DATA, "mshoxxdb", "*_v1"))):
+    for d in sorted(glob.glob(os.path.join(DATA, "songs", "mshoxxdb", "*_v1"))):
         base = os.path.basename(d)
         name = base[:-3]
         out = os.path.join(OUT, "msx_" + name)
@@ -71,7 +71,7 @@ def main():
                 y = np.zeros(n, np.float32)
             y22 = librosa.resample(y, orig_sr=sr, target_sr=22050)
             sf.write(os.path.join(out, g + ".flac"), y22, 22050)
-        ref = json.load(open(os.path.join(DATA, "cache", "ref", "ms_" + name + ".json")))
+        ref = json.load(open(os.path.join(DATA, "work", "cache", "ref", "ms_" + name + ".json")))
         dstem = os.path.join(d, base + "_drums.flac")
         drums = ref.get("drums") or (E.drum_hits(dstem) if os.path.exists(dstem) else {"kick": [], "snare": [], "hat": []})
         json.dump(dict(drums, method="dsp on real drum stem"), open(os.path.join(out, "drums.json"), "w"))

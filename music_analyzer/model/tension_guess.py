@@ -19,7 +19,7 @@ sys.path.insert(0, os.path.join(HERE, "..", "eval"))
 
 import tension_data as T  # noqa: E402
 
-CACHE = os.path.join(T.B.DATA, "tension_review")
+CACHE = os.path.join(T.B.DATA, "training", "tension_review")
 OUT = os.path.join(T.GT, "drop_guess_tension.json")
 SURE = 0.9
 
@@ -34,7 +34,7 @@ def feats(tid):
     r = R.resolve(tid, R.load_web())
     g = "B" if (r["agree"] == ["B"] and len(r["B"])) else "A"
     beats, downs = (r["A"], r["Ad"]) if g == "A" else (r["B"], r["Bd"])
-    feat, bt = T.review_features(r["path"], beats, downs)
+    feat, bt = T.review_features(T.B.lib_path(r["path"]), beats, downs)
     os.makedirs(CACHE, exist_ok=True)
     tmp = fp + ".partial"
     with open(tmp, "wb") as fh:
@@ -68,7 +68,7 @@ def cache(ids, workers):
 def library_ids():
     """Every library song with a rekordbox grid (the review list and the ones nobody disputes)."""
     import beat_review as R
-    fusion = json.load(open(os.path.join(T.B.DATA, "beat_data", "rekordbox_fusion.json")))
+    fusion = json.load(open(os.path.join(T.B.DATA, "training", "beat_data", "rekordbox_fusion.json")))
     return sorted(t for t in fusion if os.path.exists(os.path.join(R.RB, t + ".json")))
 
 

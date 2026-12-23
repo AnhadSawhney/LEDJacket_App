@@ -27,7 +27,7 @@ import features as F  # noqa: E402
 import eval as E  # noqa: E402
 
 DATA = E.DATA
-OUT = os.path.join(DATA, "beat_data")
+OUT = os.path.join(DATA, "training", "beat_data")
 
 
 def save(id_, x, beats, downs, src):
@@ -62,14 +62,14 @@ def constant_grid(beats, downs, tol=0.025, need=0.9):
 def do_library():
     import sections as S
     n = 0
-    for p in glob.glob(os.path.join(DATA, "model_data", "*.npz")):
+    for p in glob.glob(os.path.join(DATA, "training", "model_data", "*.npz")):
         tid = os.path.basename(p)[:-4]
         if tid.startswith(("yd_", "msx_")) or int(hashlib.md5(tid.encode()).hexdigest(), 16) % 10 == 0:
             continue
         o = os.path.join(OUT, "lib_" + tid + ".npz")
         if os.path.exists(o):
             continue
-        T = os.path.join(DATA, "teacher", tid)
+        T = os.path.join(DATA, "training", "teacher", tid)
         ld = lambda f: json.load(open(os.path.join(T, f))) if os.path.exists(os.path.join(T, f)) else None
         b, d = S.grid(ld("beats.json"), ld("structure.json"))
         if len(b) < 16:
@@ -114,7 +114,7 @@ def do_raveform(k=0, n_workers=1):
             print("skip", s["id"], e)
             continue
         import soundfile as sf
-        tmp = os.path.join(DATA, "cache", "rv_tmp_%d.wav" % k)
+        tmp = os.path.join(DATA, "work", "cache", "rv_tmp_%d.wav" % k)
         sf.write(tmp, mono, F.SR, subtype="PCM_16")
         b, d = E.teacher_beats(tmp)
         g = constant_grid(b, d)
@@ -132,7 +132,7 @@ def do_more(k=0, n_workers=1):
     """library_more (extra tracks by the user's artists): offline Beat This!, constant grid when it fits."""
     import soundfile as sf
     n = fit = 0
-    files = sorted(a for a in glob.glob(os.path.join(DATA, "library_more", "audio", "*.*"))
+    files = sorted(a for a in glob.glob(os.path.join(DATA, "songs", "library_more", "audio", "*.*"))
                    if a.endswith((".m4a", ".mp3", ".webm", ".opus")))
     for j, a in enumerate(files):
         if j % n_workers != k:
@@ -146,7 +146,7 @@ def do_more(k=0, n_workers=1):
         except Exception as e:
             print("skip", tid, e)
             continue
-        tmp = os.path.join(DATA, "cache", "lm_tmp_%d.wav" % k)
+        tmp = os.path.join(DATA, "work", "cache", "lm_tmp_%d.wav" % k)
         sf.write(tmp, mono, F.SR, subtype="PCM_16")
         b, d = E.teacher_beats(tmp)
         if len(b) < 16:
@@ -181,7 +181,7 @@ def do_rekordbox():
     old = json.load(open(fj)) if os.path.exists(fj) else {}
     rv = os.path.join(DATA, "groundtruth", "beat_review.json")
     review = json.load(open(rv)) if os.path.exists(rv) else {}
-    excl = os.path.join(DATA, "beat_data_excluded")  # unconfirmed tracks set aside for training
+    excl = os.path.join(DATA, "training", "beat_data_excluded")  # unconfirmed tracks set aside for training
     labs = os.path.join(DATA, "groundtruth", "beat_review_labels")
     verdict = {}
     for g in sorted(glob.glob(os.path.join(RB, "*.json"))):

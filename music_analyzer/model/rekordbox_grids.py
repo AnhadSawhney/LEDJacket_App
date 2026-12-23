@@ -19,7 +19,8 @@ import numpy as np
 warnings.filterwarnings("ignore")
 logging.disable(logging.WARNING)
 
-DATA = os.environ.get("LJ_DATA", "C:/Users/Anhad/Documents-Unsynced/LEDJacket_music_data")
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from lj_data import DATA, lib_path  # noqa: E402,F401
 OUT = os.path.join(DATA, "groundtruth", "rekordbox_grids")
 
 
@@ -30,7 +31,7 @@ def export():
     n = skipped = 0
     for c in db.get_content():
         p = (c.FolderPath or "").replace("\\", "/")
-        if "LEDJacket_music_data" not in p:
+        if "LEDJacket_music" not in p:
             continue
         try:
             a = db.read_anlz_file(c, "DAT")
@@ -69,7 +70,7 @@ def compare():
     rows = []
     for f in sorted(glob.glob(os.path.join(OUT, "*.json"))):
         tid = os.path.basename(f)[:-5]
-        lib = os.path.join(DATA, "beat_data", "lib_" + tid + ".npz")
+        lib = os.path.join(DATA, "training", "beat_data", "lib_" + tid + ".npz")
         if not os.path.exists(lib):
             continue
         g = json.load(open(f))

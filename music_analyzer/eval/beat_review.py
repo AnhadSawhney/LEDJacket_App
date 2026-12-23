@@ -23,7 +23,8 @@ from urllib.parse import unquote
 
 import numpy as np
 
-DATA = os.environ.get("LJ_DATA", "C:/Users/Anhad/Documents-Unsynced/LEDJacket_music_data")
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from lj_data import DATA, lib_path  # noqa: E402,F401
 RB = os.path.join(DATA, "groundtruth", "rekordbox_grids")
 WEB = os.path.join(DATA, "groundtruth", "web_bpm.json")
 OUT = os.path.join(DATA, "groundtruth", "beat_review_v2.json")
@@ -174,7 +175,7 @@ def drop_guess(tid, downs):
         e = _tension["d"].get(tid)
         if e and e.get("drops"):
             return e["drops"][:4], "tension"
-    p = os.path.join(DATA, "slow_data", tid + ".npz")
+    p = os.path.join(DATA, "training", "slow_data", tid + ".npz")
     if os.path.exists(p):
         d = np.load(p)
         if len(d["drops_s"]):
@@ -231,11 +232,11 @@ def load_web():
 
 
 def items():
-    fusion = json.load(open(os.path.join(DATA, "beat_data", "rekordbox_fusion.json")))
+    fusion = json.load(open(os.path.join(DATA, "training", "beat_data", "rekordbox_fusion.json")))
     out = [tid for tid, v in fusion.items()
            if (v.startswith("disagree") or v.startswith("review")) and os.path.exists(os.path.join(RB, tid + ".json"))
            and bt_labels(tid) is not None]
-    out.sort(key=lambda t: (not os.path.exists(os.path.join(DATA, "beat_data", "lib_" + t + ".npz")), t))
+    out.sort(key=lambda t: (not os.path.exists(os.path.join(DATA, "training", "beat_data", "lib_" + t + ".npz")), t))
     return out
 
 
@@ -252,7 +253,7 @@ def get_items():
 
 
 def title(tid):
-    info = os.path.join(DATA, "library", "info", tid + ".info.json")
+    info = os.path.join(DATA, "songs", "library", "info", tid + ".info.json")
     if os.path.exists(info):
         j = json.load(open(info, encoding="utf-8"))
         return (j.get("uploader") or "") + " - " + (j.get("title") or "")
@@ -395,7 +396,7 @@ class H(BaseHTTPRequestHandler):
         if p.startswith("/audio/"):
             tid = os.path.basename(p)
             g = json.load(open(os.path.join(RB, tid + ".json")))
-            data = open(g["path"], "rb").read()
+            data = open(lib_path(g["path"]), "rb").read()
             return self.send(data, "audio/mp4" if g["path"].endswith(".m4a") else "audio/mpeg")
         self.send({"error": "not found"}, code=404)
 

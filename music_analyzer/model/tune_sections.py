@@ -6,7 +6,7 @@ import sections as S
 import validate_sections as V
 
 tracks = []
-for f in sorted(glob.glob(os.path.join(V.DATA, "model_data", "*.npz"))):
+for f in sorted(glob.glob(os.path.join(V.DATA, "training", "model_data", "*.npz"))):
     tid = os.path.basename(f)[:-4]
     dc = V.drop_comments(tid)
     if not dc:

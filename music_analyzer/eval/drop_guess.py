@@ -18,7 +18,8 @@ from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 
-DATA = os.environ.get("LJ_DATA", "C:/Users/Anhad/Documents-Unsynced/LEDJacket_music_data")
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from lj_data import DATA, lib_path  # noqa: E402,F401
 APP = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 EXE = os.path.join(APP, "build", "native", "music_analyzer", "offline", "Release", "music_offline.exe")
 ARGS = ["--quiet", "--model", os.path.join(DATA, "models", "v2", "mid.ljnet"),
@@ -29,7 +30,7 @@ RB = os.path.join(DATA, "groundtruth", "rekordbox_grids")
 
 
 def run(tid):
-    path = json.load(open(os.path.join(RB, tid + ".json")))["path"]
+    path = lib_path(json.load(open(os.path.join(RB, tid + ".json")))["path"])
     with tempfile.TemporaryDirectory() as td:
         wav, sc = os.path.join(td, "a.wav"), os.path.join(td, "s.csv")
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", path, "-ac", "1", "-ar", "48000", wav], check=True)
@@ -63,9 +64,9 @@ def main():
     if "check" in sys.argv:
         n = int(sys.argv[sys.argv.index("check") + 1])
         ids = []
-        for f in sorted(os.listdir(os.path.join(DATA, "slow_data"))):
+        for f in sorted(os.listdir(os.path.join(DATA, "training", "slow_data"))):
             tid = f[:-4]
-            if os.path.exists(os.path.join(RB, tid + ".json")) and len(np.load(os.path.join(DATA, "slow_data", f))["drops_s"]):
+            if os.path.exists(os.path.join(RB, tid + ".json")) and len(np.load(os.path.join(DATA, "training", "slow_data", f))["drops_s"]):
                 ids.append(tid)
             if len(ids) == n:
                 break
@@ -73,7 +74,7 @@ def main():
             res = dict(zip(ids, ex.map(safe, ids)))
         hit = first = anyh = m = 0
         for tid, r in res.items():
-            td = np.load(os.path.join(DATA, "slow_data", tid + ".npz"))["drops_s"]
+            td = np.load(os.path.join(DATA, "training", "slow_data", tid + ".npz"))["drops_s"]
             if not r["drops"]:
                 m += 1
                 continue
@@ -84,9 +85,9 @@ def main():
         print(f"{n} tracks: first guess is a drop {hit/n:.2f}, is the first drop {first/n:.2f}, "
               f"any of 3 {anyh/n:.2f}, no guess {m/n:.2f}", flush=True)
         return
-    fusion = json.load(open(os.path.join(DATA, "beat_data", "rekordbox_fusion.json")))
+    fusion = json.load(open(os.path.join(DATA, "training", "beat_data", "rekordbox_fusion.json")))
     ids = [t for t, v in fusion.items() if (v.startswith("disagree") or v.startswith("review")) and t not in db
-           and not os.path.exists(os.path.join(DATA, "slow_data", t + ".npz"))]
+           and not os.path.exists(os.path.join(DATA, "training", "slow_data", t + ".npz"))]
     print(len(ids), "tracks to run", flush=True)
     done = 0
     with ThreadPoolExecutor(workers) as ex:

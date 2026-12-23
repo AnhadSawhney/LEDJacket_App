@@ -12,15 +12,16 @@ from concurrent.futures import ProcessPoolExecutor
 
 import numpy as np
 
-DATA = os.environ.get("LJ_DATA", "C:/Users/Anhad/Documents-Unsynced/LEDJacket_music_data")
-LEVELS = os.path.join(DATA, "djay", "levels.json")
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from lj_data import DATA, lib_path  # noqa: E402,F401
+LEVELS = os.path.join(DATA, "analysis", "djay", "levels.json")
 
 
 def songs():
     out = {}
-    for k, s in json.load(open(os.path.join(DATA, "djay", "songs.json"))).items():
-        f = [x.replace("\\", "/") for x in s.get("files", [])]
-        f = [x for x in f if "/djay/in/library/" in x and os.path.exists(x)]
+    for k, s in json.load(open(os.path.join(DATA, "analysis", "djay", "songs.json"))).items():
+        f = [lib_path(x) for x in s.get("files", []) if "/djay/in/library/" in x.replace("\\", "/")]
+        f = [x for x in f if os.path.exists(x)]
         if f and s.get("bpm"):
             out[os.path.splitext(os.path.basename(f[0]))[0]] = dict(s, key_id=k, file=f[0])
     return out
@@ -60,7 +61,7 @@ def main():
             his[os.path.basename(p)[:-5]] = d
     ab = {}
     for name in ("ab2.jsonl",):
-        p = os.path.join(DATA, "djay", name)
+        p = os.path.join(DATA, "analysis", "djay", name)
         if os.path.exists(p):
             for line in open(p):
                 if line.endswith("\n"):

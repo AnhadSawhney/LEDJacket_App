@@ -20,7 +20,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import eval as E  # noqa: E402
 
-sys.path.insert(0, os.path.join(E.DATA, "ext", "beat_this_live"))
+sys.path.insert(0, os.path.join(E.DATA, "work", "ext", "beat_this_live"))
 
 
 def activations(model, spect_fn, wav, device):
@@ -45,7 +45,7 @@ def main(only, name="beat_this_live"):
     import inspect
     import grid_proto as G
     device = "cuda" if torch.cuda.is_available() else "cpu"
-    ck = torch.load(os.path.join(E.DATA, "ext", "btl_ckpt", name + "_clean.pt"), map_location=device, weights_only=True)
+    ck = torch.load(os.path.join(E.DATA, "work", "ext", "btl_ckpt", name + "_clean.pt"), map_location=device, weights_only=True)
     hp = {k: v for k, v in ck["hyper_parameters"].items() if k in set(inspect.signature(BeatThis).parameters)}
     model = BeatThis(**hp)
     model.load_state_dict(replace_state_dict_key(ck["state_dict"], "model.", ""))

@@ -16,7 +16,7 @@ import beat_review as br
 
 QUEUE = os.path.join(br.DATA, "groundtruth", "section_queue.json")
 LABELS = os.path.join(br.DATA, "groundtruth", "section_labels")
-GRIDS = os.path.join(br.DATA, "djay", "grids")  # djay's exported beat grids, when there is one for the song
+GRIDS = os.path.join(br.DATA, "analysis", "djay", "grids")  # djay's exported beat grids, when there is one for the song
 TYPES = ["Intro", "Verse", "Pre-Chorus", "Chorus", "Post-Chorus", "Buildup", "Drop", "Groove", "Break", "Breakdown",
          "Bridge", "Instrumental", "Outro"]
 _q = {}
@@ -120,9 +120,9 @@ def get(h, p):
         return h.send({"error": "not in the list"}, code=404)
     if p.startswith("/api/sec/audio/"):
         ext = os.path.splitext(it["file"])[1].lower()
-        return h.send(open(it["file"], "rb").read(), {".m4a": "audio/mp4", ".flac": "audio/flac"}.get(ext, "audio/mpeg"))
+        return h.send(open(br.lib_path(it["file"]), "rb").read(), {".m4a": "audio/mp4", ".flac": "audio/flac"}.get(ext, "audio/mpeg"))
     if p.startswith("/api/sec/track/"):
-        x, sp = spectrogram(tid, it["file"]), None
+        x, sp = spectrogram(tid, br.lib_path(it["file"])), None
         if x is not None:
             lo, hi = np.percentile(x, 2), np.percentile(x, 99.5)
             sp = base64.b64encode(np.clip((x - lo) / (hi - lo + 1e-6) * 255, 0, 255).astype(np.uint8).tobytes()).decode()

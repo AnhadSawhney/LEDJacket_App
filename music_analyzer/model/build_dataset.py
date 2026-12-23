@@ -29,8 +29,9 @@ from model import FUTURE_HORIZONS_S  # noqa: E402
 import sections as S  # noqa: E402
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-DATA = os.environ.get("LJ_MUSIC_DATA", os.path.abspath(os.path.join(REPO, "..", "..", "LEDJacket_music_data")))
-OUT = os.path.join(DATA, "model_data")
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from lj_data import DATA, lib_path  # noqa: E402,F401
+OUT = os.path.join(DATA, "training", "model_data")
 FPS = F.SR / F.HOP  # 100
 HYPE_DELAY_S = 1.5   # comment time - moment reacted to (checked with validate_sections.py)
 HYPE_SIGMA_S = 2.0
@@ -101,15 +102,15 @@ def load_json(path):
 
 def sources():
     src = {}
-    man = os.path.join(DATA, "library", "manifest.jsonl")
+    man = os.path.join(DATA, "songs", "library", "manifest.jsonl")
     if os.path.exists(man):
         for line in open(man, encoding="utf-8"):
             try:
                 d = json.loads(line)
-                src[str(d["id"])] = d["path"]
+                src[str(d["id"])] = lib_path(d["path"])
             except Exception:
                 pass
-    for f in glob.glob(os.path.join(DATA, "extra", "*")):
+    for f in glob.glob(os.path.join(DATA, "songs", "extra", "*")):
         name = os.path.splitext(os.path.basename(f))[0]
         src["x_" + re.sub(r"[^A-Za-z0-9]+", "_", name).strip("_")] = f
     return src
@@ -230,7 +231,7 @@ def build_one(tid, audio_path, tdir):
     # Hype: density of listeners' timed comments (SoundCloud pins each comment to the
     # moment it was written), moved back by the reaction delay and smoothed.
     hype = np.zeros(n, np.float16)
-    cp = os.path.join(DATA, "library", "comments", tid + ".json")
+    cp = os.path.join(DATA, "songs", "library", "comments", tid + ".json")
     if os.path.exists(cp):
         cs = [c["t"] for c in json.load(open(cp, encoding="utf-8")) if c.get("t") is not None and c.get("src") == "sc_timed"]
         if len(cs) >= 30:
@@ -273,7 +274,7 @@ def _job(args):
 
 def pending():
     src = sources()
-    dirs = sorted(glob.glob(os.path.join(DATA, "teacher_gt", "*"))) + sorted(glob.glob(os.path.join(DATA, "teacher", "*")))
+    dirs = sorted(glob.glob(os.path.join(DATA, "training", "teacher_gt", "*"))) + sorted(glob.glob(os.path.join(DATA, "training", "teacher", "*")))
     todo = []
     for tdir in dirs:
         tid = os.path.basename(tdir)

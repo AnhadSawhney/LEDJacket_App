@@ -30,7 +30,7 @@ def build(d):
     out = os.path.join(B.OUT, tid + ".npz")
     if os.path.exists(out):
         return tid, "exists"
-    mono = F.load_mono48(d["path"])
+    mono = F.load_mono48(B.lib_path(d["path"]))
     x = F.features(mono)
     n = len(x)
     mix_db = B.frame_energy_db(mono)

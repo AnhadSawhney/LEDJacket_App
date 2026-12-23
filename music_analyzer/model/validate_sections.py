@@ -24,7 +24,7 @@ DROP_RE = re.compile(r"\bdrop|drops\b|dropped|bass drop|here it comes|wait for i
 
 
 def drop_comments(tid):
-    p = os.path.join(DATA, "library", "comments", tid + ".json")
+    p = os.path.join(DATA, "songs", "library", "comments", tid + ".json")
     if not os.path.exists(p):
         return None
     cs = json.load(open(p, encoding="utf-8"))
@@ -45,7 +45,7 @@ def clusters(ts, gap=6.0, min_n=2):
 
 
 def main():
-    md = sys.argv[1] if len(sys.argv) > 1 else os.path.join(DATA, "model_data")
+    md = sys.argv[1] if len(sys.argv) > 1 else os.path.join(DATA, "training", "model_data")
     offs, tp_p, n_p, tp_r, n_r, tracks = [], 0, 0, 0, 0, 0
     for f in sorted(glob.glob(os.path.join(md, "*.npz"))):
         tid = os.path.basename(f)[:-4]

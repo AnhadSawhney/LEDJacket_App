@@ -8,6 +8,7 @@ import glob
 import hashlib
 import json
 import os
+import sys
 import random
 import time
 
@@ -18,7 +19,8 @@ import torch.nn.functional as Fn
 from model import HEADS, LJMusicNet, head_slices
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-DATA = os.environ.get("LJ_MUSIC_DATA", os.path.abspath(os.path.join(REPO, "..", "..", "LEDJacket_music_data")))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from lj_data import DATA, lib_path  # noqa: E402,F401
 
 
 def is_val(tid):
@@ -219,7 +221,7 @@ def main():
     ap.add_argument("--out", default=os.path.join(DATA, "models", "ljnet"))
     a = ap.parse_args()
     dev = "cuda" if torch.cuda.is_available() else "cpu"
-    files = sorted(glob.glob(os.path.join(DATA, "model_data", "*.npz")))
+    files = sorted(glob.glob(os.path.join(DATA, "training", "model_data", "*.npz")))
     tracks = [Track(f) for f in files]
     tr = [t for t in tracks if not is_val(t.id)]
     va = [t for t in tracks if is_val(t.id)] or tracks[:2]

@@ -2,11 +2,16 @@
 rem Starts the beat and drop review tool and opens it in the browser. See REVIEW_TOOL.md.
 title Beat review tool - close this window to stop it
 cd /d "%~dp0"
-if not defined LJ_DATA set "LJ_DATA=C:/Users/Anhad/Documents-Unsynced/LEDJacket_music_data"
-set "PY=%LJ_DATA:/=\%\venv\Scripts\python.exe"
+if not defined LJ_PY set "LJ_PY=C:/Users/Anhad/Documents-Unsynced/LEDJacket_music_data/venv/Scripts/python.exe"
+set "PY=%LJ_PY:/=\%"
 if not exist "%PY%" (
   echo Cannot find Python at %PY%
-  echo Set LJ_DATA to the music data folder and try again.
+  echo Set LJ_PY to a Python that has the tool's packages and try again.
+  pause
+  exit /b 1
+)
+"%PY%" ..\lj_data.py
+if errorlevel 1 (
   pause
   exit /b 1
 )

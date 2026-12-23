@@ -1,7 +1,7 @@
 """Score the music analysis engine against labelled music.
 
 The audio and the labels are not in this repository. They live in a data folder
-(default: ../../../LEDJacket_music_data next to the LEDJacket repo, or $LJ_MUSIC_DATA).
+(LEDJacket_music on the external drive, see lj_data.py).
 
 Sources of truth, best first:
   * mshoxxDB (CC BY-NC-SA): 18 electronic tracks with stems, per-instrument MIDI and tempo.
@@ -29,8 +29,9 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, "..", ".."))
-DATA = os.environ.get("LJ_MUSIC_DATA", os.path.abspath(os.path.join(REPO, "..", "..", "LEDJacket_music_data")))
-CACHE = os.path.join(DATA, "cache")
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from lj_data import DATA, lib_path  # noqa: E402,F401
+CACHE = os.path.join(DATA, "work", "cache")
 ENGINE = os.environ.get("LJ_MUSIC_OFFLINE",
                         os.path.join(REPO, "build", "native", "music_analyzer", "offline", "Release", "music_offline.exe"))
 KEYS = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
@@ -41,7 +42,7 @@ KEYS = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
 def items():
     """Every labelled track: dict(id, set, audio, bpm?, key?, midi?, drums_stem?)."""
     out = []
-    ms = os.path.join(DATA, "mshoxxdb")
+    ms = os.path.join(DATA, "songs", "mshoxxdb")
     if os.path.isdir(ms):
         with open(os.path.join(ms, "metadata.csv"), encoding="utf-8") as f:
             for row in csv.DictReader(f):
@@ -57,7 +58,7 @@ def items():
                                 midis=sorted(glob.glob(os.path.join(d, "*.mid"))),
                                 drums_stem=base + "_drums.flac" if os.path.exists(base + "_drums.flac") else None,
                                 meter=row["time_signature"]))
-    gs = os.path.join(DATA, "giantsteps")
+    gs = os.path.join(DATA, "songs", "giantsteps")
     for kind in ("tempo", "key"):
         for mp3 in sorted(glob.glob(os.path.join(gs, kind, "audio", "*.mp3"))):
             stem = os.path.basename(mp3)[:-4]  # e.g. 1030011.LOFI
@@ -73,14 +74,14 @@ def items():
             out.append(it)
     # Held-out tracks of the user's own library, labelled by the offline teachers
     # (same split as music_analyzer/model/train.py: md5(id) % 10 == 0).
-    idx = os.path.join(DATA, "teacher", "index.jsonl")
-    man = os.path.join(DATA, "library", "manifest.jsonl")
+    idx = os.path.join(DATA, "training", "teacher", "index.jsonl")
+    man = os.path.join(DATA, "songs", "library", "manifest.jsonl")
     if os.path.exists(idx) and os.path.exists(man):
         paths = {}
         for line in open(man, encoding="utf-8"):
             try:
                 d = json.loads(line)
-                paths[str(d["id"])] = d["path"]
+                paths[str(d["id"])] = lib_path(d["path"])
             except Exception:
                 pass
         for line in open(idx, encoding="utf-8"):
@@ -91,7 +92,7 @@ def items():
             tid = str(d["id"])
             if tid in paths and d.get("complete") and int(hashlib.md5(tid.encode()).hexdigest(), 16) % 10 == 0:
                 out.append(dict(id="lib_" + tid, set="library-val", audio=paths[tid],
-                                teacher=os.path.join(DATA, "teacher", tid), title=d.get("title")))
+                                teacher=os.path.join(DATA, "training", "teacher", tid), title=d.get("title")))
     # Yadati et al. 2018: CC-licensed SoundCloud EDM with expert drop / build / break labels.
     yl = os.path.join(DATA, "groundtruth", "yadati", "labels.jsonl")
     if os.path.exists(yl):
@@ -101,6 +102,8 @@ def items():
             except Exception:
                 continue
             test = int(hashlib.md5(("yd_" + str(d["id"])).encode()).hexdigest(), 16) % 3 == 0
+            if d.get("path"):
+                d["path"] = lib_path(d["path"])
             if test and d.get("path") and os.path.exists(d["path"]):
                 ev = d.get("events", [])
                 out.append(dict(id="yd_" + re.sub(r"[^A-Za-z0-9]+", "_", str(d["id"]))[:60], set="yadati", audio=d["path"],
@@ -121,7 +124,7 @@ def items():
                     held = int(hashlib.md5(("ec_" + str(r["id"])).encode()).hexdigest(), 16) % 3 == 0
                     out.append(dict(id="ec_%d" % r["id"], set="edmcue-test" if held else "edmcue-train", audio=a,
                                     grid=r["beat_grid"], duration=r["duration"]))
-    for f in sorted(glob.glob(os.path.join(DATA, "extra", "*"))):
+    for f in sorted(glob.glob(os.path.join(DATA, "songs", "extra", "*"))):
         if f.lower().endswith((".wav", ".mp3", ".flac")):
             name = os.path.splitext(os.path.basename(f))[0]
             out.append(dict(id="x_" + "".join(c if c.isalnum() else "_" for c in name)[:40], set="extra", audio=f))

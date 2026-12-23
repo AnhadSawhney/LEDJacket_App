@@ -1,7 +1,7 @@
 #!/bin/bash
 # Score engine variants on a set: sweep.sh <set> "<tag>:<music_offline args>" ...
 cd "$(dirname "$0")"
-PY=${LJ_PY:-$(pwd)/../../../../LEDJacket_music_data/venv/Scripts/python.exe}
+PY=${LJ_PY:-C:/Users/Anhad/Documents-Unsynced/LEDJacket_music_data/venv/Scripts/python.exe}
 set_=$1; shift
 for v in "$@"; do
   tag=${v%%:*}; args=${v#*:}

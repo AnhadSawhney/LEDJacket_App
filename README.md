@@ -21,5 +21,5 @@ cmake --build build/native --config Release
 build\native\windows_host\music_viewer\Release\music_viewer.exe
 ```
 
-Training data is not in this repository. The model and eval scripts look for it in
-`LEDJacket_music_data` next to the parent LEDJacket folder, or in `$LJ_MUSIC_DATA`.
+Training data is not in this repository. It lives on the external drive, in
+`E:\LEDJacket_music` (`$LJ_DATA` overrides it). Attach the drive first: the scripts stop and ask for it if it is missing.

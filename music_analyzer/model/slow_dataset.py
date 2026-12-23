@@ -24,7 +24,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import build_dataset as B  # noqa: E402
 import features as F  # noqa: E402
 
-OUT = os.path.join(B.DATA, "slow_data")
+OUT = os.path.join(B.DATA, "training", "slow_data")
 FPS = B.FPS
 N_SLOT = 4
 BANDS = ((0, 10), (10, 36), (36, 64))  # low / mid / high mel ranges for the rhythm pattern
@@ -191,7 +191,7 @@ def from_model_data(path):
 def from_yadati(row):
     tid = "yd_" + str(row["id"])
     test = int(hashlib.md5(tid.encode()).hexdigest(), 16) % 3 == 0
-    mono = F.load_mono48(row["path"])
+    mono = F.load_mono48(B.lib_path(row["path"]))
     x = F.features(mono)
     mix_db = B.frame_energy_db(mono)[:len(x)]
     period, phase, bar = fit_grid(x)
@@ -276,7 +276,7 @@ def main():
     yl = os.path.join(B.DATA, "groundtruth", "yadati", "labels.jsonl")
     for line in open(yl, encoding="utf-8"):
         r = json.loads(line)
-        if os.path.exists(r["path"]) and not os.path.exists(os.path.join(OUT, "yd_" + str(r["id"]) + ".npz")):
+        if os.path.exists(B.lib_path(r["path"])) and not os.path.exists(os.path.join(OUT, "yd_" + str(r["id"]) + ".npz")):
             jobs.append(("yd", r))
     sj = os.path.join(RV, "raveform", "structures", "segments.json")
     if os.path.exists(sj):

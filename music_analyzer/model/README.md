@@ -29,8 +29,8 @@ Each can be switched off; without a model the DSP path runs alone.
 
 ## Pipeline
 
-Data lives outside the repo, in `LEDJacket_music_data` next to the `LEDJacket` folder
-(override with `LJ_MUSIC_DATA`).
+Data lives outside the repo, on the external drive in `E:\LEDJacket_music` (override with `LJ_DATA`).
+Attach the drive first. The folders below are in `songs`, `training` and `work` there; `../lj_data.py` knows the layout.
 
 1. `library/`: audio of the liked tracks + timed comments (`scripts/download_library.py` in the data folder).
 2. `teacher/<id>/`: offline teacher labels (`scripts/teacher/run_teacher.sh` in the data folder).

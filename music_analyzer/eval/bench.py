@@ -27,7 +27,8 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-DATA = os.environ.get("LJ_DATA", "C:/Users/Anhad/Documents-Unsynced/LEDJacket_music_data")
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from lj_data import DATA, lib_path  # noqa: E402,F401
 FIELDS = ["time", "nn_beat", "nn_downbeat", "nn_kick", "nn_snare", "nn_hat", "onset", "kick", "snare", "hat",
           "rms", "beat_fired", "downbeat_fired", "bpm"]
 FPS = 100
@@ -48,7 +49,7 @@ def build(tag):
     import pandas as pd
     import eval as E
     src = os.path.join(E.CACHE, "engine_" + tag)
-    dst = os.path.join(DATA, "bench", tag)
+    dst = os.path.join(DATA, "work", "bench", tag)
     os.makedirs(dst, exist_ok=True)
     n = 0
     for it in E.items():
@@ -70,7 +71,7 @@ def build(tag):
 
 
 def tracks(tag, split="dev"):
-    for p in sorted(glob.glob(os.path.join(DATA, "bench", tag, "*.npz"))):
+    for p in sorted(glob.glob(os.path.join(DATA, "work", "bench", tag, "*.npz"))):
         d = np.load(p)
         if split != "all" and str(d["split"]) != split:
             continue
@@ -125,7 +126,7 @@ def run_tracker(cls, d):
 
 def _one(args):
     tag, name, spec = args
-    d = np.load(os.path.join(DATA, "bench", tag, name + ".npz"))
+    d = np.load(os.path.join(DATA, "work", "bench", tag, name + ".npz"))
     if spec == "engine":
         t = d["time"]
         eb, ed = t[d["beat_fired"] > 0.5], t[d["downbeat_fired"] > 0.5]

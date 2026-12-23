@@ -26,7 +26,7 @@ def main(ckpt_path, out_path, temper=1.0):
     net.load_state_dict(ck["state"])
     net.eval()
     assert ck["n_in"] == D.N_FEAT + 2 * len(M.CLOCK), (ck["n_in"], D.N_FEAT)
-    train = [t for t in (M.load(p) for p in sorted(glob.glob(os.path.join(M.DATA, "tension_data", "*.npz")))) if t["split"] == "train"]
+    train = [t for t in (M.load(p) for p in sorted(glob.glob(os.path.join(M.DATA, "training", "tension_data", "*.npz")))) if t["split"] == "train"]
     pd, pr = E.class_prior(train, "ttd"), E.class_prior(train, "ttr")
     header = "\n".join([
         "kind=tension", f"n_feat={ck['n_in']}", f"proj={net.inp.out_features}", f"hidden={ck['hidden']}", f"n_out={M.N_OUT}",

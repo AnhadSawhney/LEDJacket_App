@@ -43,8 +43,8 @@ import features as F  # noqa: E402
 import slow_dataset as S  # noqa: E402
 
 FPS = 100
-SLOW = os.path.join(B.DATA, "slow_data")
-OUT = os.path.join(B.DATA, "tension_data")
+SLOW = os.path.join(B.DATA, "training", "slow_data")
+OUT = os.path.join(B.DATA, "training", "tension_data")
 GT = os.path.join(B.DATA, "groundtruth")
 TT_NONE = 9999
 LIB_W = 0.3
@@ -188,7 +188,7 @@ def from_review(a):
     tid = "an_" + a["id"]
     lab = json.load(open(os.path.join(GT, "beat_review_labels", a["id"] + ".json")))
     g = json.load(open(os.path.join(GT, "rekordbox_grids", a["id"] + ".json")))
-    feat, bt = review_features(g["path"], lab["beats"], lab["downbeats"])
+    feat, bt = review_features(B.lib_path(g["path"]), lab["beats"], lab["downbeats"])
     n = len(feat)
     j = int(np.argmin(np.abs(bt - a["drop"])))
     win = np.zeros(n, np.float32)

@@ -27,7 +27,7 @@ import tension_data as T  # noqa: E402
 
 DATA = T.B.DATA
 SRC = T.OUT
-OUT = os.path.join(DATA, "tension_data_eng")
+OUT = os.path.join(DATA, "training", "tension_data_eng")
 APP = os.path.abspath(os.path.join(HERE, "..", ".."))
 EXE = os.path.join(APP, "build", "native", "music_analyzer", "offline", "Release", "music_offline.exe")
 ARGS = ["--quiet", "--model", os.path.join(DATA, "models", "v2", "mid.ljnet"),
@@ -43,8 +43,8 @@ def audio_paths():
             out[S.rv_id(seg)] = au[0]
     for line in open(os.path.join(T.GT, "yadati", "labels.jsonl"), encoding="utf-8"):
         r = json.loads(line)
-        out["yd_" + str(r["id"])] = r["path"]
-    for p in glob.glob(os.path.join(DATA, "library", "audio", "*.*")):
+        out["yd_" + str(r["id"])] = T.B.lib_path(r["path"])
+    for p in glob.glob(os.path.join(DATA, "songs", "library", "audio", "*.*")):
         tid = os.path.splitext(os.path.basename(p))[0]
         if not p.endswith(".part"):
             out.setdefault(tid, p)
@@ -52,7 +52,7 @@ def audio_paths():
         tid = os.path.basename(p)[:-5]
         for pre in ("an_", "pl_"):
             if os.path.exists(os.path.join(SRC, pre + tid + ".npz")):
-                out[pre + tid] = json.load(open(p))["path"]
+                out[pre + tid] = T.B.lib_path(json.load(open(p))["path"])
     return out
 
 

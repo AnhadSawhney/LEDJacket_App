@@ -17,6 +17,7 @@ import argparse
 import glob
 import hashlib
 import os
+import sys
 import random
 import time
 
@@ -26,7 +27,8 @@ import torch.nn as nn
 import torch.nn.functional as Fn
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-DATA = os.environ.get("LJ_MUSIC_DATA", os.path.abspath(os.path.join(REPO, "..", "..", "LEDJacket_music_data")))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from lj_data import DATA, lib_path  # noqa: E402,F401
 FPS = 100
 
 
@@ -168,7 +170,7 @@ def main():
     dev = "cuda" if torch.cuda.is_available() else "cpu"
     rng = random.Random(0)
     tracks = []
-    for p in sorted(glob.glob(os.path.join(DATA, "beat_data", "*.npz"))):
+    for p in sorted(glob.glob(os.path.join(DATA, "training", "beat_data", "*.npz"))):
         try:
             tracks.append(Track(p))
         except Exception as e:  # e.g. a file still being written
