@@ -113,7 +113,7 @@ class Drive(threading.Thread):
                 os.remove(os.path.join(RUN, f))
         print("Windows now asks for permission: the drive watchdog needs it to restart the drive. Click Yes.", flush=True)
         args = ('-NoProfile -ExecutionPolicy Bypass -File "%s" -Folder "%s" -ParentPid %d -UsbId "%s" -Volume "%s" -Letter %s'
-                % (os.path.join(HERE, "drive_remount.ps1"), os.path.abspath(RUN), os.getpid(), r["usb"], r["vol"], self.root[0]))
+                % (os.path.join(HERE, "drive_remount.ps1"), os.path.abspath(RUN), os.getpid(), r["usb"], r["vol"].rstrip("\\"), self.root[0]))  # a \ before the quote would swallow it
         started = ctypes.windll.shell32.ShellExecuteW(None, "runas", "powershell.exe", args, None, 0) > 32
         for _ in range(40 if started else 0):
             if os.path.exists(os.path.join(RUN, "remount.log")):

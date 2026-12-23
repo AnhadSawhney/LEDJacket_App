@@ -4,7 +4,8 @@
 param([string]$Folder, [int]$ParentPid, [string]$UsbId, [string]$Volume, [string]$Letter)
 $req = Join-Path $Folder 'remount.request'; $log = Join-Path $Folder 'remount.log'
 function Say($t) { Add-Content $log ("{0:HH:mm:ss} {1}" -f (Get-Date), $t) }
-Say "ready for $UsbId"
+$Volume = $Volume.TrimEnd("\") + "\"
+Say "ready for $UsbId, volume $Volume, letter $Letter"
 while (Get-Process -Id $ParentPid -ErrorAction SilentlyContinue) {
   if (Test-Path $req) {
     $try = Get-Content $req -TotalCount 1
