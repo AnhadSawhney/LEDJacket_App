@@ -52,6 +52,11 @@ android {
     shaders = false
   }
 
+  // The analyzer's models come from its repository (submodule), as assets/models/*.
+  sourceSets {
+    getByName("main") { assets.srcDir("../../music_analyzer/assets") }
+  }
+
   androidResources {
     noCompress += listOf("mov", "hap", "ljnet")
   }

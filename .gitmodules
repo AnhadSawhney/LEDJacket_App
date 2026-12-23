@@ -1,0 +1,3 @@
+[submodule "music_analyzer"]
+	path = music_analyzer
+	url = https://github.com/AnhadSawhney/MusicAnalyzer.git
