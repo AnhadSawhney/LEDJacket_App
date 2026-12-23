@@ -9,6 +9,7 @@ import glob
 import json
 import os
 import sys
+import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from multiprocessing import Pool
 
@@ -28,6 +29,9 @@ def write(folder, tid, feat, bt):
     tmp = os.path.join(folder, tid + ".partial")
     with open(tmp, "wb") as fh:
         np.savez_compressed(fh, feat=feat.astype(np.float32), beat_t=np.asarray(bt, np.float32))
+    with zipfile.ZipFile(tmp) as z:                            # the external drive has garbled files without any error
+        if z.testzip():
+            raise OSError("damaged while writing")
     os.replace(tmp, os.path.join(folder, tid + ".npz"))
 
 

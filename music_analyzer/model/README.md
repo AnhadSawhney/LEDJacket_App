@@ -83,6 +83,16 @@ Dec 23 2026, on all 117 held-out drops:
 | v11 | 81 % | 64 % | 56 % | 30 % | 23 | `tension_djay.py`: djay's sections as marks for 2,309 library songs |
 | **v12** | **84 %** | **69 %** | **61 %** | 29 % | **31** | same songs, plus `--aux`; in the phone app |
 
+The same 117 drops with beat model v4, which the app uses since Dec 23:
+
+| Model | Exact beat | Before | 4 bars ahead | 8 bars ahead | |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **v12** | 85 % | 72 % | 60 % | 27 % | in the phone app |
+| v13 | 85 % | 74 % | 60 % | 22 % | plus 796 library songs (`tension_more.py`) |
+| v14 | 83 % | 75 % | 60 % | 25 % | v13 with another random start |
+
+More songs of the same kind no longer help; the differences are 2 to 6 songs.
+
 `--aux` adds the place in the 8-bar phrase, progress through the build-up and "the drums stop next beat". The engine
 follows the place over time and corrects its bar and phrase counters with it. `../eval/phrase_engine.py` on 43 held-out
 songs with sections marked by people: beat 1 of the bar right on 91 % of beats (beat tracker alone 57 %), exact place in
