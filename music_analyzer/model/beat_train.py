@@ -155,6 +155,12 @@ def peak_f(p, y, m, thr=0.5):
     return 2 * tp / max(1, 2 * tp + fp + fn)
 
 
+def save_atomic(obj, path):
+    """Write next to the file, then swap: a power cut never leaves half a checkpoint."""
+    torch.save(obj, path + ".tmp")
+    os.replace(path + ".tmp", path)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default=os.path.join(DATA, "models", "beat_v1"))
@@ -165,6 +171,8 @@ def main():
     ap.add_argument("--bs", type=int, default=32)
     ap.add_argument("--T", type=int, default=1200)
     ap.add_argument("--lr", type=float, default=1e-3)
+    ap.add_argument("--resume", action="store_true", help="carry on from <out>/resume.pt when there is one")
+    ap.add_argument("--expect", type=int, default=0, help="number of data files; stop when any is missing or unreadable")
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
     dev = "cuda" if torch.cuda.is_available() else "cpu"
@@ -175,6 +183,8 @@ def main():
             tracks.append(Track(p))
         except Exception as e:  # e.g. a file still being written
             print("skip", os.path.basename(p), e)
+    if a.expect and len(tracks) != a.expect:
+        sys.exit("only %d of %d songs could be read" % (len(tracks), a.expect))
     tracks = [t for t in tracks if len(t.beats) >= 16 and t.n > a.T + 50]
     train = [t for t in tracks if not is_val(t.id)]
     val = [t for t in tracks if is_val(t.id)]
@@ -199,9 +209,18 @@ def main():
     # Batches are built on CPU threads ahead of the GPU.
     from concurrent.futures import ThreadPoolExecutor
     pool = ThreadPoolExecutor(4)
-    rngs = [random.Random(100 + i) for i in range(8)]
+    start = 0
+    rp = os.path.join(a.out, "resume.pt")
+    if a.resume and os.path.exists(rp):
+        r = torch.load(rp, map_location=dev, weights_only=False)
+        net.load_state_dict(r["net"])
+        opt.load_state_dict(r["opt"])
+        sched.load_state_dict(r["sched"])
+        start, best = r["step"], r["best"]
+        print("carrying on from step", start, flush=True)
+    rngs = [random.Random(100 + i + 8 * start) for i in range(8)]
     pending = [pool.submit(make_batch, by_src, weights, a.bs, a.T, a.shift, rngs[i % 8]) for i in range(8)]
-    for step in range(1, a.steps + 1):
+    for step in range(start + 1, a.steps + 1):
         net.train()
         x, yb, yd, m = pending.pop(0).result()
         pending.append(pool.submit(make_batch, by_src, weights, a.bs, a.T, a.shift, rngs[step % 8]))
@@ -234,10 +253,11 @@ def main():
                   f"({time.time() - t_start:.0f} s)", flush=True)
             ck = dict(state=net.state_dict(), channels=a.channels, hidden=a.hidden, shift=a.shift, step=step,
                       val_beat_f=f_b, val_down_f=f_d)
-            torch.save(ck, os.path.join(a.out, "last.pt"))
+            save_atomic(ck, os.path.join(a.out, "last.pt"))
             if f_b + 0.5 * f_d > best:
                 best = f_b + 0.5 * f_d
-                torch.save(ck, os.path.join(a.out, "best.pt"))
+                save_atomic(ck, os.path.join(a.out, "best.pt"))
+            save_atomic(dict(net=net.state_dict(), opt=opt.state_dict(), sched=sched.state_dict(), step=step, best=best), rp)
 
 
 if __name__ == "__main__":

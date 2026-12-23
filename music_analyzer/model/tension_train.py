@@ -331,6 +331,12 @@ def report(net, sets, dev):
     return rec
 
 
+def save_atomic(obj, path):
+    """Write next to the file, then swap: a power cut never leaves half a checkpoint."""
+    torch.save(obj, path + ".tmp")
+    os.replace(path + ".tmp", path)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--epochs", type=int, default=60)
@@ -344,9 +350,13 @@ def main():
     ap.add_argument("--stretch", type=float, default=0.0, help="share of excerpts with a run-up made longer or shorter")
     ap.add_argument("--skip", default="", help="comma list of sources to leave out, e.g. ec_")
     ap.add_argument("--all-an", action="store_true", help="train on every one of Anhad's drops (no held-out score)")
+    ap.add_argument("--resume", action="store_true", help="carry on from <out>/resume.pt when there is one")
+    ap.add_argument("--expect", type=int, default=0, help="number of data files; stop when any is missing or unreadable")
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
     tracks = [load(p) for d in a.data.split(",") for p in sorted(glob.glob(os.path.join(DATA, "training", d, "*.npz")))]
+    if a.expect and len(tracks) != a.expect:
+        raise SystemExit("only %d of %d songs could be read" % (len(tracks), a.expect))
     # Where the look-ahead teacher has marked a song (tension_pseudo.py), its marks replace the rule-made ones.
     pl = {t["id"][3:] for t in tracks if t["id"].startswith("pl_")}
     tracks = [t for t in tracks if t["id"] not in pl and t["src"] not in a.skip.split(",")]
@@ -367,7 +377,17 @@ def main():
     sched = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=a.lr, total_steps=a.epochs * a.steps)
     rng = random.Random(0)
     best = -1
-    for ep in range(a.epochs):
+    start = 0
+    rp = os.path.join(a.out, "resume.pt")
+    if a.resume and os.path.exists(rp):
+        r = torch.load(rp, map_location=dev, weights_only=False)
+        net.load_state_dict(r["net"])
+        opt.load_state_dict(r["opt"])
+        sched.load_state_dict(r["sched"])
+        start, best = r["ep"], r["best"]
+        rng = random.Random(start)
+        print("carrying on from epoch", start, flush=True)
+    for ep in range(start, a.epochs):
         agg = {}
         for _ in range(a.steps):
             x, b = batch(pools, a.bs, rng, p_stretch=a.stretch)
@@ -388,8 +408,9 @@ def main():
             score = rec["val_drop_f"] + rec["val_lock"]
             if score > best:
                 best = score
-                torch.save(dict(state=net.state_dict(), n_in=n_in, hidden=a.hidden, thr=rec["thr"], thr_rel=rec["thr_rel"], rec=rec),
+                save_atomic(dict(state=net.state_dict(), n_in=n_in, hidden=a.hidden, thr=rec["thr"], thr_rel=rec["thr_rel"], rec=rec),
                            os.path.join(a.out, "best.pt"))
+            save_atomic(dict(net=net.state_dict(), opt=opt.state_dict(), sched=sched.state_dict(), ep=ep + 1, best=best), rp)
     print("best (chosen on validation):", json.dumps(torch.load(os.path.join(a.out, "best.pt"), weights_only=False)["rec"]))
 
 
