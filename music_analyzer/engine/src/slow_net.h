@@ -30,6 +30,10 @@ public:
     // section (6), drop, release, build, then two blocks of beats-to-go classes.
     bool is_tension() const { return tension_; }
     int n_out() const { return n_out_; }
+    // Newer tension models end with kNumAux more outputs: bar of the 8-bar phrase (8 classes), beat of the bar (4),
+    // progress through the build-up and "the drums stop next beat" (logits). -1 when the model has none.
+    static constexpr int kNumAux = 14;
+    int aux_offset() const { return aux_ ? n_out_ - kNumAux : -1; }
     int n_feat() const { return n_feat_; }
     float release_threshold() const { return rel_thr_; }
     float temper() const { return temper_; }
@@ -59,7 +63,7 @@ private:
     bool loaded_ = false;
     int n_feat_ = kFeat, proj_ = 96, hidden_ = 128, n_out_ = kNumOut;
     float drop_thr_ = 0.7f, rel_thr_ = 0.7f, temper_ = 1.f;
-    bool tension_ = false;
+    bool tension_ = false, aux_ = false;
     std::vector<int> clock_, tt_edges_;
     std::vector<float> prior_ttd_, prior_ttr_;
     std::array<std::pair<int, int>, 3> bands_{{{0, 10}, {10, 36}, {36, 64}}};

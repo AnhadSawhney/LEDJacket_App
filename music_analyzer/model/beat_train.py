@@ -171,6 +171,7 @@ def main():
     ap.add_argument("--bs", type=int, default=32)
     ap.add_argument("--T", type=int, default=1200)
     ap.add_argument("--lr", type=float, default=1e-3)
+    ap.add_argument("--steady", action="store_true", help="limit each step to twice the usual gradient size and keep an averaged copy of the weights, which is the one scored and saved")
     ap.add_argument("--resume", action="store_true", help="carry on from <out>/resume.pt when there is one")
     ap.add_argument("--expect", type=int, default=0, help="number of data files; stop when any is missing or unreadable")
     a = ap.parse_args()
@@ -204,6 +205,8 @@ def main():
     opt = torch.optim.AdamW(net.parameters(), lr=a.lr, weight_decay=1e-4)
     sched = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=a.lr, total_steps=a.steps, pct_start=0.05)
     pw = torch.tensor([8.0, 30.0], device=dev)
+    ema = {k: v.detach().clone() for k, v in net.state_dict().items()} if a.steady else None
+    norms = []
     best = -1
     t_start = time.time()
     # Batches are built on CPU threads ahead of the GPU.
@@ -217,6 +220,8 @@ def main():
         opt.load_state_dict(r["opt"])
         sched.load_state_dict(r["sched"])
         start, best = r["step"], r["best"]
+        if ema is not None and r.get("ema"):
+            ema, norms = r["ema"], r["norms"]
         print("carrying on from step", start, flush=True)
     rngs = [random.Random(100 + i + 8 * start) for i in range(8)]
     pending = [pool.submit(make_batch, by_src, weights, a.bs, a.T, a.shift, rngs[i % 8]) for i in range(8)]
@@ -234,11 +239,25 @@ def main():
         loss = (l * m2[..., None]).sum() / (m2.sum() * 2 + 1)
         opt.zero_grad()
         loss.backward()
-        torch.nn.utils.clip_grad_norm_(net.parameters(), 1.0)
+        limit = min(1.0, 2.0 * float(np.median(norms))) if a.steady and len(norms) >= 50 else 1.0
+        g = float(torch.nn.utils.clip_grad_norm_(net.parameters(), limit))
+        if not np.isfinite(g):
+            opt.zero_grad()
+        elif a.steady:
+            norms = (norms + [g])[-200:]
         opt.step()
         sched.step()
+        if ema is not None:
+            d = min(0.999, (step + 1) / (step + 10))
+            with torch.no_grad():
+                for k, v in net.state_dict().items():
+                    ema[k].lerp_(v, 1 - d)
         if step % 1000 == 0 or step == a.steps:
             net.eval()
+            live = None
+            if ema is not None:
+                live = {k: v.detach().clone() for k, v in net.state_dict().items()}
+                net.load_state_dict(ema)
             fs, fd, vl = [], [], []
             with torch.no_grad():
                 for x, yb, yd, m in vb:
@@ -257,7 +276,9 @@ def main():
             if f_b + 0.5 * f_d > best:
                 best = f_b + 0.5 * f_d
                 save_atomic(ck, os.path.join(a.out, "best.pt"))
-            save_atomic(dict(net=net.state_dict(), opt=opt.state_dict(), sched=sched.state_dict(), step=step, best=best), rp)
+            if live is not None:
+                net.load_state_dict(live)
+            save_atomic(dict(net=net.state_dict(), opt=opt.state_dict(), sched=sched.state_dict(), step=step, best=best, ema=ema, norms=norms), rp)
 
 
 if __name__ == "__main__":

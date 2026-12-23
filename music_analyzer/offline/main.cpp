@@ -168,15 +168,16 @@ static int run(const WavData& wav, const char* csv_path, const char* beats_path,
                 const float* o = analyzer.tension_outputs(&no);
                 const float* f = analyzer.tension_features(&nf);
                 if (!tcsv_head) {
-                    std::fprintf(tcsv, "beat_time,time,beats_to_drop,drop_conf,beats_to_release,release_conf,tension,build,drop,release,drop_fired,release_fired");
+                    std::fprintf(tcsv, "beat_time,time,beats_to_drop,drop_conf,beats_to_release,release_conf,tension,build,drop,release,drop_fired,release_fired,phrase_beat,phrase_conf,build_progress,gap,bar_in_phrase,beat_in_bar");
                     for (int i = 0; i < no; ++i) std::fprintf(tcsv, ",o%d", i);
                     for (int i = 0; i < nf; ++i) std::fprintf(tcsv, ",f%d", i);
                     std::fputc('\n', tcsv);
                     tcsv_head = true;
                 }
-                std::fprintf(tcsv, "%.3f,%.3f,%d,%.4f,%d,%.4f,%.4f,%.4f,%.4f,%.4f,%d,%d", a.beat_time, s.time, a.beats_to_drop,
+                std::fprintf(tcsv, "%.3f,%.3f,%d,%.4f,%d,%.4f,%.4f,%.4f,%.4f,%.4f,%d,%d,%d,%.4f,%.4f,%.4f,%d,%d", a.beat_time, s.time, a.beats_to_drop,
                              a.drop_confidence, a.beats_to_release, a.release_confidence, a.tension, a.build, a.drop, a.release,
-                             a.drop_fired, a.release_fired);
+                             a.drop_fired, a.release_fired, a.phrase_active ? a.phrase_beat : -1, a.phrase_confidence, a.build_progress, a.gap,
+                             s.bar_in_phrase, s.beat_in_bar);
                 for (int i = 0; i < no; ++i) std::fprintf(tcsv, ",%.6g", o[i]);
                 for (int i = 0; i < nf; ++i) std::fprintf(tcsv, ",%.6g", f[i]);
                 std::fputc('\n', tcsv);

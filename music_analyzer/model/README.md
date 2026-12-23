@@ -70,10 +70,24 @@ before the drop, which is what timed visuals need. One song is 2 points, so smal
 | Model | Exact beat | Before | 4 bars ahead | |
 | :--- | :--- | :--- | :--- | :--- |
 | v2 | 62 % | 60 % | 34 % | first version |
-| **v6b** | **83 %** | **64 %** | **60 %** | hidden 192; in the phone app |
+| **v6b** | **83 %** | **64 %** | **60 %** | hidden 192; was in the phone app until v12 |
 | v8 | 75 % | 66 % | 57 % | plus 296 EDM-CUE songs |
 | v9 | 75 % | 57 % | 43 % | run-ups stretched or cut (`--stretch 0.5`) |
 | v10 | 83 % | 66 % | 57 % | all songs on engine beats |
+
+Dec 23 2026, on all 117 held-out drops:
+
+| Model | Exact beat | Before | 4 bars ahead | 8 bars ahead | Median beats of right countdown | |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| v6b | 82 % | 68 % | 50 % | 36 % | 18 | |
+| v11 | 81 % | 64 % | 56 % | 30 % | 23 | `tension_djay.py`: djay's sections as marks for 2,309 library songs |
+| **v12** | **84 %** | **69 %** | **61 %** | 29 % | **31** | same songs, plus `--aux`; in the phone app |
+
+`--aux` adds the place in the 8-bar phrase, progress through the build-up and "the drums stop next beat". The engine
+follows the place over time and corrects its bar and phrase counters with it. `../eval/phrase_engine.py` on 43 held-out
+songs with sections marked by people: beat 1 of the bar right on 91 % of beats (beat tracker alone 57 %), exact place in
+the phrase 88 %. Build-up progress is off by 0.15 on average (always saying a half: 0.25); the drum stop is weak (finds
+44-48 %, and four of five alarms are false), so don't time visuals on it.
 
 Weak spot: hard techno (`hardtechno_check.py`, 68 drops named by one DJ, test only). 16 beats
 before a drop, v6b expects it too soon 54 % of the time, against 2 % on Anhad's songs.

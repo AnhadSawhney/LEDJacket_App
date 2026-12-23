@@ -81,7 +81,8 @@ bool SlowNet::load(const std::string& path, std::string& error) {
     for (double v : list("prior_ttd")) prior_ttd_.push_back(static_cast<float>(v));
     prior_ttr_.clear();
     for (double v : list("prior_ttr")) prior_ttr_.push_back(static_cast<float>(v));
-    const int want_out = tension_ ? 9 + 2 * static_cast<int>(tt_edges_.size()) : static_cast<int>(kNumOut);
+    aux_ = tension_ && num("n_aux", 0) == kNumAux;
+    const int want_out = (aux_ ? static_cast<int>(kNumAux) : 0) + (tension_ ? 9 + 2 * static_cast<int>(tt_edges_.size()) : static_cast<int>(kNumOut));
     if (n_feat_ != kFeat + 2 * static_cast<int>(clock_.size()) || n_out_ != want_out || (tension_ && tt_edges_.empty()) ||
         num("n_slot", 4) != 4 || num("n_build", 12) != 12 || (hdr.count("bands") && hdr["bands"] != "0:10,10:36,36:64")) {
         error = "slow model feature layout does not match this build";

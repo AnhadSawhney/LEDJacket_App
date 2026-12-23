@@ -27,7 +27,7 @@ import tension_eval as E  # noqa: E402
 import tension_train as M  # noqa: E402
 
 REPO = os.path.abspath(os.path.join(HERE, "..", ".."))
-EXE = os.path.join(REPO, "build", "native", "music_analyzer", "offline", "Release", "music_offline.exe")
+EXE = os.environ.get("LJ_MUSIC_OFFLINE") or os.path.join(REPO, "build", "native", "music_analyzer", "offline", "Release", "music_offline.exe")
 
 
 def main(audio, ljnet, beat, ckpt, ljslow, temper=1.0):
@@ -42,12 +42,13 @@ def main(audio, ljnet, beat, ckpt, ljslow, temper=1.0):
     rows = np.genfromtxt(out, delimiter=",", names=True)
     nf = D.N_FEAT + 2 * len(M.CLOCK)
     eng_f = np.stack([rows["f%d" % i] for i in range(nf)], 1).astype(np.float32)
-    eng_o = np.stack([rows["o%d" % i] for i in range(M.N_OUT)], 1)
+    ck = torch.load(ckpt, map_location="cpu", weights_only=False)
+    n_out = ck.get("n_out", M.N_OUT)
+    eng_o = np.stack([rows["o%d" % i] for i in range(n_out)], 1)
     print(len(rows), "beats from the engine")
     print("clock max abs diff %.6f" % np.abs(eng_f[:, D.N_FEAT:] - M.clock(len(eng_f), 0)).max())
 
-    ck = torch.load(ckpt, map_location="cpu", weights_only=False)
-    net = M.TensionNet(ck["n_in"], ck["hidden"])
+    net = M.TensionNet(ck["n_in"], ck["hidden"], n_out=n_out)
     net.load_state_dict(ck["state"])
     net.eval()
     with torch.no_grad():

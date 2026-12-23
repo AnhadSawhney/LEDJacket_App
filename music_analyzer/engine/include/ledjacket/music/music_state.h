@@ -179,6 +179,13 @@ struct MusicState {
         float release = 0.f;                  // probability any release starts on this beat
         bool drop_fired = false;              // a drop started on this beat
         bool release_fired = false;           // a section change started on this beat
+        // Only from models with phrase outputs (phrase_active). While phrase_confidence is above 0.6 the learned
+        // position also sets beat_in_bar, bar_in_phrase, bar_phase, phrase_phase and downbeat_fired.
+        bool phrase_active = false;
+        int phrase_beat = 0;                  // 0..31, place of this beat in its 8-bar phrase
+        float phrase_confidence = 0.f;        // probability of that exact place
+        float build_progress = 0.f;           // 0..1 through the current build-up; read it only while build is high
+        float gap = 0.f;                      // probability the drums stop on the next beat, right before a drop
     } anticipation;
 
     // Beats left until a count given at anticipation.beat_time, running smoothly between

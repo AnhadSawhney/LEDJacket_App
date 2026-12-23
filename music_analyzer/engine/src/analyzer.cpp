@@ -175,6 +175,11 @@ struct Analyzer::Impl {
     Countdown cd_drop, cd_rel;
     int tn_beat = 0, tn_last_drop = -100, tn_last_rel = -100;
     double tn_beat_start = 0;
+    // Where the last processed beat sits in its 32-beat phrase, as probabilities.
+    std::array<float, 32> phrase_p{};
+    int tracker_bib = 0;   // the beat tracker's own beat of the bar: what the nets were trained on
+    int bib_shift = 0;     // learned correction to it
+    int phrase_bar = -1;   // learned bar of the phrase of the beat now playing, -1 = unknown
     BeatTracker beat;
     float beat_odf_full = 0.5f, beat_odf_kick = 1.0f;
     uint64_t phrase_anchor_bar = 0;
@@ -268,6 +273,9 @@ struct Analyzer::Impl {
         tn_last_drop = tn_last_rel = -100;
         tn_beat_start = 0;
         st.anticipation = {};
+        phrase_p.fill(1.f / 32);
+        tracker_bib = bib_shift = 0;
+        phrase_bar = -1;
         last_slow_drop = last_slow_entry = -1e9;
         slow_beat_start = 0;
         st.neural = MusicState::Neural{};
@@ -399,6 +407,7 @@ struct Analyzer::Impl {
         rhythm(present);
         if (net.loaded() && slow.loaded()) slow_structure();
         if (net.loaded() && tension_net.loaded()) anticipation();
+        bars();
         structure(present);
     }
 
@@ -477,12 +486,60 @@ struct Analyzer::Impl {
         return static_cast<float>(10.0 * std::log10(ms / kFftMid + 1e-10));
     }
 
+    // Follow the place in the phrase: move one beat on, allow a small chance of a jump, weigh by the net's opinion.
+    void track_phrase(const float* o) {
+        auto& s = st.anticipation;
+        auto log_softmax = [](const float* x, int n, float* y) {
+            float m = *std::max_element(x, x + n), z = 0.f;
+            for (int i = 0; i < n; ++i) z += std::exp(x[i] - m);
+            for (int i = 0; i < n; ++i) y[i] = x[i] - m - std::log(z);
+        };
+        float bar8[8], beat4[4];
+        log_softmax(o, 8, bar8);
+        log_softmax(o + 8, 4, beat4);
+        constexpr float kStay = 0.98f;
+        std::array<float, 32> q{};
+        float sum = 0.f;
+        for (int i = 0; i < 32; ++i) {
+            q[i] = (phrase_p[(i + 31) % 32] * kStay + (1.f - kStay) / 32) * std::exp(0.5f * (bar8[i / 4] + beat4[i % 4]));
+            sum += q[i];
+        }
+        int best = 0;
+        for (int i = 0; i < 32; ++i) {
+            phrase_p[i] = sum > 0.f ? q[i] / sum : 1.f / 32;
+            if (phrase_p[i] > phrase_p[best]) best = i;
+        }
+        s.phrase_active = true;
+        s.phrase_beat = best;
+        s.phrase_confidence = phrase_p[best];
+        s.build_progress = 1.f / (1.f + std::exp(-o[12]));
+        s.gap = 1.f / (1.f + std::exp(-o[13]));
+        const int next = (best + 1) % 32;  // the beat that starts now
+        if (s.phrase_confidence > 0.6f) {
+            bib_shift = (next % 4 - tracker_bib + 8) % 4;
+            phrase_bar = next / 4;
+        } else if (phrase_bar >= 0 && (tracker_bib + bib_shift) % 4 == 0) {
+            phrase_bar = (phrase_bar + 1) % 8;
+        }
+    }
+
+    // Bar and phrase counters, after the nets have had their say on this beat.
+    void bars() {
+        st.beat_in_bar = (tracker_bib + bib_shift) % 4;
+        if (st.anticipation.phrase_active) st.downbeat_fired = st.beat_fired && st.beat_in_bar == 0;
+        if (st.downbeat_fired) ++grid_bars;
+        st.bar_count = grid_bars;
+        st.bar_phase = (st.beat_in_bar + st.beat_phase) / 4.f;
+        st.bar_in_phrase = phrase_bar >= 0 ? phrase_bar : static_cast<int>((st.bar_count - phrase_anchor_bar) % 8);
+        st.phrase_phase = (st.bar_in_phrase + st.bar_phase) / 8.f;
+    }
+
     // Tension-and-release net: one step per beat, then the countdown trackers.
     void anticipation() {
         auto& s = st.anticipation;
         s.active = true;
         s.updated = s.drop_fired = s.release_fired = false;
-        if (st.beat_fired && tension_net.beat(st.beat_in_bar)) {
+        if (st.beat_fired && tension_net.beat(tracker_bib)) {
             const float* o = tension_net.outputs();
             const int nc = cd_drop.classes();
             auto sig = [](float x) { return 1.f / (1.f + std::exp(-x)); };
@@ -511,6 +568,7 @@ struct Analyzer::Impl {
                 s.release_fired = true;
                 tn_last_rel = tn_beat;
             }
+            if (tension_net.aux_offset() >= 0) track_phrase(o + tension_net.aux_offset());
             ++tn_beat;
         }
         if (st.beat_fired) tn_beat_start = st.time;
@@ -522,7 +580,7 @@ struct Analyzer::Impl {
         auto& s = st.structure;
         s.active = true;
         s.updated = s.drop_fired = s.entry_fired = false;
-        if (st.beat_fired && slow.beat(st.beat_in_bar)) {
+        if (st.beat_fired && slow.beat(tracker_bib)) {
             const float* o = slow.outputs();
             auto sig = [](float x) { return 1.f / (1.f + std::exp(-x)); };
             s.updated = true;
@@ -870,12 +928,8 @@ struct Analyzer::Impl {
             }
         }
         if (st.beat_fired) ++grid_beats;
-        if (st.downbeat_fired) ++grid_bars;
         st.beat_count = grid_beats;
-        st.bar_count = grid_bars;
-        st.bar_phase = (st.beat_in_bar + st.beat_phase) / 4.f;
-        st.bar_in_phrase = static_cast<int>((st.bar_count - phrase_anchor_bar) % 8);
-        st.phrase_phase = (st.bar_in_phrase + st.bar_phase) / 8.f;
+        tracker_bib = st.beat_in_bar;
 
         beat_pulse *= std::exp(-dt / 0.15f);
         if (b.beat_fired) beat_pulse = 1.f;
