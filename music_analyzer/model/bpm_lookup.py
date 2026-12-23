@@ -106,7 +106,7 @@ def deezer(isrc, query, dur):
 
 
 def tracks():
-    rows = {r["Soundcloud - id"]: r for r in csv.DictReader(open(os.path.join(DATA, "soundcloud_library.csv"), encoding="utf-8-sig"))}
+    rows = {r["Soundcloud - id"]: r for r in csv.DictReader(open(os.path.join(DATA, "work", "logs", "soundcloud_library.csv"), encoding="utf-8-sig"))}
     out = []
     for g in sorted(glob.glob(os.path.join(DATA, "groundtruth", "rekordbox_grids", "*.json"))):
         tid = os.path.basename(g)[:-5]
@@ -123,7 +123,7 @@ def tracks():
         if dur is None:
             for pre in ("lib_", "lm_"):
                 for dd in ("beat_data", "beat_data_excluded"):
-                    p = os.path.join(DATA, dd, pre + tid + ".npz")
+                    p = os.path.join(DATA, "training", dd, pre + tid + ".npz")
                     if os.path.exists(p):
                         import numpy as np
                         dur = len(np.load(p)["x"]) / 100.0

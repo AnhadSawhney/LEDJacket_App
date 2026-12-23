@@ -63,6 +63,7 @@ Duck <input type="range" id="volD" min="0" max="80" value="28" style="width:90px
 <script>
 const $=s=>document.querySelector(s);
 const CHECK=location.pathname==='/check',API=CHECK?'/api/check/':'/api/'; // blind spot check: djay_check.py
+const PICKED=location.pathname==='/picked';let notes={}; // a hand-picked list: groundtruth/beat_review_picked.json
 if(CHECK){document.title='Blind grid check';$('#gA').firstChild.data='Grid A ';$('#gB').firstChild.data='Grid B ';}
 let list=[],status={},ans={},i=0,tr=null,buf=null,spec=null,nfr=0,active='A',autoN=0,wave=null;
 const ctx=new AudioContext();const music=ctx.createGain();const musicVol=ctx.createGain();const clickVol=ctx.createGain();
@@ -80,7 +81,7 @@ function grid(p){const b=rawBeats(p);const d0=tr[p+'d'][0];let ph=0;
  if(b.length&&d0!==undefined)ph=snapIdx(b,d0)%4;
  ph=((ph+G[p].shift)%4+4)%4;if(dropT!=null&&!noDrop&&b.length)ph=snapIdx(b,dropT)%4;const d=[];for(let j=ph;j<b.length;j+=4)d.push(b[j]);return [b,d];}
 function moveDrop(nb){const b=rawBeats(active);if(!b.length)return;if(dropT==null)dropT=now();const k=Math.max(0,Math.min(b.length-1,snapIdx(b,dropT)+nb));dropT=b[k];noDrop=false;dropK=-1;}
-async function init(){const r=await (await fetch(API+'list')).json();list=r.items;status=r.status;ans=r.answers;autoN=r.auto;
+async function init(){const r=await (await fetch(PICKED?'/api/picked/list':API+'list')).json();list=r.items;notes=r.notes||{};if(!list.length){$('#t').textContent='No songs in this list';return;}status=r.status;ans=r.answers;autoN=r.auto;
  i=list.findIndex(x=>!ans[x]);if(i<0)i=0;load();requestAnimationFrame(frame);setInterval(sched,40);}
 async function load(){stop();buf=null;spec=null;wave=null;const id=list[i];$('#t').textContent='loading '+id;
  tr=await (await fetch(API+'track/'+id)).json();
@@ -99,11 +100,12 @@ async function load(){stop();buf=null;spec=null;wave=null;const id=list[i];$('#t
  else if(tr.status==='ok'&&tr.why==='whole-number tempo'){const g0=tr.agree[0];bn.className='banner';bn.innerHTML=`<b>Tempo settled: ${f(g0==='A'?tr.fa:tr.fb)} BPM</b> (grid ${g0} is on a whole number; the other is under 1 BPM off) · ${web}.`;}
  else if(tr.status==='ok'){bn.className='banner';bn.innerHTML=`<b>Tempo settled: ${f(tr.fw||tr.fa)} BPM</b> · ${web} · agrees with ${tr.agree.join(' and ')}. Pick the grid on the beat and set the drop.`;}
  else{bn.className='banner tempo';bn.innerHTML=`<b>Tempo needs you.</b> A says ${f(tr.fa)}, B says ${f(tr.fb)}, ${web}${tr.fw?' (folded '+f(tr.fw)+')':''}. Pick the grid whose tempo is right, or Neither and type the tempo.`;}
+ if(notes[id])bn.innerHTML=`${notes[id]}<br>`+bn.innerHTML;
  const q=encodeURIComponent(tr.title.replace(/\[[^\]]*\]/g,''));
  bn.innerHTML+=` <span class="mut">· look it up: <a style="color:#9cf" target="_blank" href="https://www.beatport.com/search/tracks?q=${q}">Beatport</a>${tr.web&&tr.web.url?` · <a style="color:#9cf" target="_blank" href="${tr.web.url}">songbpm</a>`:''}</span>`;
  $('#bpmIn').value='';
  const done=Object.keys(ans).length,need=list.filter(x=>status[x]==='tempo').length;
- $('#prog').textContent=CHECK?`Check ${i+1} of ${list.length} · ${done} answered`:`${i+1} of ${list.length} · ${done} answered · ${need} need a tempo · ${autoN} settled automatically`;
+ $('#prog').textContent=CHECK||PICKED?`${CHECK?'Check':'Song'} ${i+1} of ${list.length} · ${done} answered`:`${i+1} of ${list.length} · ${done} answered · ${need} need a tempo · ${autoN} settled automatically`;
  if(tr.spec){const s=atob(tr.spec);spec=new Uint8Array(s.length);for(let j=0;j<s.length;j++)spec[j]=s.charCodeAt(j);nfr=spec.length/64;}
  const ab=await (await fetch('/audio/'+id)).arrayBuffer();buf=await ctx.decodeAudioData(ab);
  T.pos=dropT!=null?Math.max(0,dropT-6):buf.duration/3;buildWave();}

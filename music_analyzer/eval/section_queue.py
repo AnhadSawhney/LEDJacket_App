@@ -32,7 +32,7 @@ def level(a):
     t, bar, drops = a
     for d in ("beat_data", "beat_data_excluded"):
         for pre in ("lib_", "lm_"):
-            p = os.path.join(DATA, d, pre + t + ".npz")
+            p = os.path.join(DATA, "training", d, pre + t + ".npz")
             if os.path.exists(p):
                 x = np.load(p)["x"].astype(np.float32)
                 lo, al = x[:, :12].mean(1), x.mean(1)

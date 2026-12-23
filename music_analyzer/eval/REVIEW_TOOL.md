@@ -36,6 +36,10 @@ bars. Those songs leave the list, and their labels say `djay_settled`. Songs you
 To check them by ear, `djay_check.py` draws 20 random ones that were settled in rekordbox's favour, and `/check` in the
 review tool (`start_review.cmd check`) shows them blind: the grids are in random order and unnamed until all are done.
 
+## A hand-picked list
+`start_review.cmd picked` (or http://127.0.0.1:8765/picked) shows only the songs in
+`groundtruth\beat_review_picked.json`, a list of song ids with a note each. Answers are saved like any other.
+
 # Section editor: correcting djay's song structure
 
 Double-click `start_section_review.cmd` in the same folder, or click "section review" at the top of the drop page.

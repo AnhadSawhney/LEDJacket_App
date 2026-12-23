@@ -346,7 +346,7 @@ def main():
     ap.add_argument("--all-an", action="store_true", help="train on every one of Anhad's drops (no held-out score)")
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
-    tracks = [load(p) for d in a.data.split(",") for p in sorted(glob.glob(os.path.join(DATA, d, "*.npz")))]
+    tracks = [load(p) for d in a.data.split(",") for p in sorted(glob.glob(os.path.join(DATA, "training", d, "*.npz")))]
     # Where the look-ahead teacher has marked a song (tension_pseudo.py), its marks replace the rule-made ones.
     pl = {t["id"][3:] for t in tracks if t["id"].startswith("pl_")}
     tracks = [t for t in tracks if t["id"] not in pl and t["src"] not in a.skip.split(",")]

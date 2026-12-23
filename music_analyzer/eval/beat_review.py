@@ -31,6 +31,7 @@ OUT = os.path.join(DATA, "groundtruth", "beat_review_v2.json")
 LAB = os.path.join(DATA, "groundtruth", "beat_review_labels")
 PREFS = os.path.join(DATA, "groundtruth", "beat_review_prefs.json")  # slider settings, kept between runs
 SETTLED = os.path.join(DATA, "groundtruth", "djay_settled.json")  # songs djay_settle.py settled, left out of the list
+PICKED = os.path.join(DATA, "groundtruth", "beat_review_picked.json")  # {id: note}, the songs shown at /picked, in this order
 RB_SHIFT = 0.012  # same convention as beat_data.RB_SHIFT
 LO, HI = 120.0, 180.0  # the user's music sits here; tempos are doubled or halved into this range
 lock = threading.Lock()
@@ -39,7 +40,7 @@ lock = threading.Lock()
 def npz_for(tid):
     for dd in ("beat_data", "beat_data_excluded"):
         for pre in ("lib_", "lm_"):
-            p = os.path.join(DATA, dd, pre + tid + ".npz")
+            p = os.path.join(DATA, "training", dd, pre + tid + ".npz")
             if os.path.exists(p):
                 return p
     return None
@@ -339,12 +340,16 @@ class H(BaseHTTPRequestHandler):
 
     def do_GET(self):
         p = unquote(self.path)
-        if p in ("/", "/check"):
+        if p in ("/", "/check", "/picked"):
             return self.send(PAGE(), "text/html; charset=utf-8")
         if p == "/sections" or p.startswith("/api/sec/"):
             return section_review.get(self, p)
         if p == "/api/check/list":
             return self.send(djay_check.listing())
+        if p == "/api/picked/list":
+            pk, a, web = json.load(open(PICKED, encoding="utf-8")) if os.path.exists(PICKED) else {}, answers(), load_web()
+            return self.send({"items": list(pk), "notes": pk, "status": {t: resolve(t, web)["status"] for t in pk}, "auto": 0,
+                              "answers": {t: a[t] for t in pk if t in a}})
         if p == "/api/check/result":
             return self.send(djay_check.result())
         if p == "/api/bp_todo":
