@@ -83,6 +83,10 @@ function grid(p){const b=rawBeats(p);const d0=tr[p+'d'][0];let ph=0;
 function moveDrop(nb){const b=rawBeats(active);if(!b.length)return;if(dropT==null)dropT=now();const k=Math.max(0,Math.min(b.length-1,snapIdx(b,dropT)+nb));dropT=b[k];noDrop=false;dropK=-1;}
 async function init(){const r=await (await fetch(PICKED?'/api/picked/list':API+'list')).json();list=r.items;notes=r.notes||{};if(!list.length){$('#t').textContent='No songs in this list';return;}status=r.status;ans=r.answers;autoN=r.auto;
  i=list.findIndex(x=>!ans[x]);if(i<0)i=0;load();requestAnimationFrame(frame);setInterval(sched,40);}
+// The next song without an answer, after this one and then from the top. A hand-picked list is shown in full, in order.
+function nextSong(){if(PICKED){if(i<list.length-1){i++;load();}return;}
+ let k=list.findIndex((x,j)=>j>i&&!ans[x]);if(k<0)k=list.findIndex((x,j)=>j!==i&&!ans[x]);
+ if(k>=0){i=k;load();}else if(!CHECK&&ans[list[i]]){stop();$('#prog').textContent='All songs are answered';}}
 async function load(){stop();buf=null;spec=null;wave=null;const id=list[i];$('#t').textContent='loading '+id;
  tr=await (await fetch(API+'track/'+id)).json();
  for(const p of 'AB'){G[p].shift=0;G[p].half=false;}
@@ -169,7 +173,7 @@ async function save(choice){const id=list[i];const body={id,grid:choice,status:t
   body.labels={beats:b,downbeats:d,bpm:body.bpm,drop:dr,source:choice==='A'?'rekordbox':'beat_this'};}
  else{const v=parseFloat($('#bpmIn').value);if(v>0)body.bpm=v;}
  body.no_drop=noDrop;body.drop_guess=tr.drops[0]??null;body.drop_src=tr.drop_src;
- ans[id]=body;await fetch(API+'answer',{method:'POST',body:JSON.stringify(body)});if(CHECK&&list.every(x=>ans[x]))return checkDone();if(i<list.length-1){i++;load();}else if(CHECK){i=list.findIndex(x=>!ans[x]);load();}}
+ ans[id]=body;let saved=false;try{saved=(await fetch(API+'answer',{method:'POST',body:JSON.stringify(body)})).ok;}catch(e){}if(!saved){delete ans[id];alert('Not saved! Check that the review tool is still running and E: is attached, then press Enter again.');return;}if(CHECK&&list.every(x=>ans[x]))return checkDone();nextSong();}
 async function checkDone(){stop();const r=await (await fetch('/api/check/result')).json(),n=r.done-r.unclear;const bn=$('#banner');bn.className='banner';
  bn.innerHTML=`<b>All ${r.n} done.</b> The accepted grid had the same beats as yours on ${r.beats} of ${n}, and the same beats and one on ${r.both} of ${n}. You picked rekordbox on ${r.rekordbox}.${r.unclear?' '+r.unclear+' had no clear tempo.':''}`;$('#prog').textContent='finished';window.scrollTo(0,0);}
 function oneMove(n){if(dropT!=null&&!noDrop)moveDrop(n);else G[active].shift+=n;}
@@ -189,7 +193,7 @@ $('#dHere').onclick=dropHere;$('#dPrev').onclick=()=>moveDrop(-4);$('#dNext').on
 $('#dGo').onclick=dropGo;$('#dAlt').onclick=dropAlt;$('#dNone').onclick=()=>{noDrop=!noDrop;};
 $('#submit').onclick=submit;$('#noTempo').onclick=()=>{noTempo=!noTempo;if(noTempo)setTimeout(()=>$('#bpmIn').focus(),0);};
 function submit(){save(noTempo?'N':active);}
-$('#skip').onclick=()=>{if(i<list.length-1){i++;load();}};$('#prev').onclick=()=>{if(i>0){i--;load();}};
+$('#skip').onclick=nextSong;$('#prev').onclick=()=>{if(i>0){i--;load();}};
 document.onkeydown=e=>{if(e.target.id==='bpmIn'&&e.key!=='Enter')return;const k=e.key.toLowerCase();
  if(k===' '){e.preventDefault();toggle();}else if(k==='tab'){e.preventDefault();setGrid(active==='A'?'B':'A');}
  else if(k==='1'||k==='a')setGrid('A');else if(k==='2'||k==='b')setGrid('B');else if(k==='t')$('#noTempo').onclick();else if(k==='enter'){e.preventDefault();submit();}
@@ -198,7 +202,7 @@ document.onkeydown=e=>{if(e.target.id==='bpmIn'&&e.key!=='Enter')return;const k=
  else if(k==='m')dropHere();else if(k===',')moveDrop(-4);else if(k==='.')moveDrop(4);else if(k==='<')moveDrop(-16);else if(k==='>')moveDrop(16);
  else if(k==='g')dropGo();else if(k==='d')dropAlt();else if(k==='x')noDrop=!noDrop;
  else if(k==='\\')G[active].half=!G[active].half;
- else if(k==='s'){if(i<list.length-1){i++;load();}}};
+ else if(k==='s')nextSong();};
 ['#volM','#volC','#volD'].forEach(s=>{$(s).oninput=()=>vols(true);$(s).onkeydown=e=>e.stopPropagation();});
 fetch('/api/prefs').then(r=>r.json()).then(p=>{if(p.song!=null)$('#volM').value=p.song;if(p.click!=null)$('#volC').value=p.click;if(p.duck!=null)$('#volD').value=p.duck;vols(false);}).catch(()=>vols(false));
 setGrid('A');init();
