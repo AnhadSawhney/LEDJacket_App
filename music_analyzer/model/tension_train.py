@@ -35,7 +35,7 @@ import tension_data as T
 DATA = T.B.DATA
 N_TT = T.N_TT
 O_DROP, O_REL, O_BUILD, O_TTD, O_TTR, N_OUT = 6, 7, 8, 9, 9 + N_TT, 9 + 2 * N_TT
-SRC_P = (("an_", 0.15), ("rv_", 0.3), ("yd_", 0.1), ("ec_", 0.1), ("lib", 0.35))
+SRC_P = (("an_", 0.15), ("rv_", 0.25), ("yd_", 0.1), ("ec_", 0.05), ("dj_", 0.35), ("lib", 0.1))
 KEYS = ("section", "drop", "rel", "build", "ttd", "ttr", "m_drop", "m_rel", "m_build", "m_ttd", "m_ttr")
 CLOCK = (16, 32, 64, 128)  # phrase clocks, in beats
 BAR0 = 78                  # first of the four bar-position features (slow_dataset.beat_features)
@@ -72,7 +72,7 @@ class TensionNet(nn.Module):
 
 
 def src_of(tid):
-    return tid[:3] if tid[:3] in ("an_", "rv_", "yd_", "ec_", "ht_") else "lib"
+    return tid[:3] if tid[:3] in ("an_", "rv_", "yd_", "ec_", "ht_", "dj_") else "lib"
 
 
 def load(path):
@@ -354,9 +354,12 @@ def main():
     ap.add_argument("--expect", type=int, default=0, help="number of data files; stop when any is missing or unreadable")
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
-    tracks = [load(p) for d in a.data.split(",") for p in sorted(glob.glob(os.path.join(DATA, "training", d, "*.npz")))]
-    if a.expect and len(tracks) != a.expect:
-        raise SystemExit("only %d of %d songs could be read" % (len(tracks), a.expect))
+    files = [p for d in a.data.split(",") for p in sorted(glob.glob(os.path.join(DATA, "training", d, "*.npz")))]
+    if a.expect and len(files) != a.expect:
+        raise SystemExit("only %d of %d songs could be read" % (len(files), a.expect))
+    # djay's marks (tension_djay.py) replace the automatic ones of the same song.
+    dj = {(os.path.dirname(p), os.path.basename(p)[3:]) for p in files if os.path.basename(p).startswith("dj_")}
+    tracks = [load(p) for p in files if (os.path.dirname(p), os.path.basename(p).removeprefix("pl_")) not in dj]
     # Where the look-ahead teacher has marked a song (tension_pseudo.py), its marks replace the rule-made ones.
     pl = {t["id"][3:] for t in tracks if t["id"].startswith("pl_")}
     tracks = [t for t in tracks if t["id"] not in pl and t["src"] not in a.skip.split(",")]
