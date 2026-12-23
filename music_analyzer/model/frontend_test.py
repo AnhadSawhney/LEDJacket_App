@@ -163,7 +163,7 @@ def peaks_f(p, times, tol, thr, shift):
     return 2 * tp / max(1, len(est) + len(ref))
 
 
-def train(name, seed=0, steps=4000):
+def train(name, seed=0, steps=4000, steady=0):
     import torch
     import torch.nn.functional as Fn
     import beat_train as B
@@ -185,6 +185,7 @@ def train(name, seed=0, steps=4000):
     pool = ThreadPoolExecutor(3)
     rngs = [random.Random(1000 * seed + i) for i in range(6)]
     pend = [pool.submit(B.make_batch, by, w, 32, 1200, 3, r) for r in rngs]
+    ema, norms = {k: v.detach().clone() for k, v in net.state_dict().items()}, []
     t0 = time.time()
     for step in range(steps):
         x, yb, yd, m = [v.cuda() for v in pend.pop(0).result()]
@@ -195,9 +196,17 @@ def train(name, seed=0, steps=4000):
         loss = (l * m[..., None]).sum() / (m.sum() * 2 + 1)
         opt.zero_grad()
         loss.backward()
-        torch.nn.utils.clip_grad_norm_(net.parameters(), 1.0)
+        limit = min(1.0, 2.0 * float(np.median(norms))) if steady and len(norms) >= 50 else 1.0
+        norms = (norms + [float(torch.nn.utils.clip_grad_norm_(net.parameters(), limit))])[-200:]
         opt.step()
         sched.step()
+        if steady:                                             # as beat_train.py --steady
+            d = min(0.999, (step + 2) / (step + 11))
+            with torch.no_grad():
+                for k, v in net.state_dict().items():
+                    ema[k].lerp_(v, 1 - d)
+    if steady:
+        net.load_state_dict(ema)
     net.eval()
     res = {}
     with torch.no_grad():
@@ -208,7 +217,7 @@ def train(name, seed=0, steps=4000):
             # the threshold is the best one for each variant, so none is held back by its calibration
             res[src + "_" + key] = round(max(float(np.mean([peaks_f(p[:, col], getattr(t, attr), tol, th, 3) for t, p in z]))
                                              for th in (0.3, 0.5, 0.7, 0.85)), 4)
-    rec = dict(variant=name, seed=seed, steps=steps, train=len(tr), test=len(te), bands=tr[0].x.shape[1],
+    rec = dict(variant=name, steady=steady, seed=seed, steps=steps, train=len(tr), test=len(te), bands=tr[0].x.shape[1],
                params=sum(p.numel() for p in net.parameters()), loss=round(loss.item(), 4), seconds=int(time.time() - t0), **res)
     print(json.dumps(rec), flush=True)
     with open(os.path.join(WORK, "results.jsonl"), "a") as fh:
@@ -228,6 +237,6 @@ if __name__ == "__main__":
     if sys.argv[1] == "make":
         make(int(sys.argv[2]) if len(sys.argv) > 2 else 4)
     elif sys.argv[1] == "train":
-        train(sys.argv[2], *map(int, sys.argv[3:5]))
+        train(sys.argv[2], *map(int, sys.argv[3:6]))
     else:
         cost()

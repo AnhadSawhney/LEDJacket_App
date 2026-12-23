@@ -28,7 +28,7 @@ DATA = T.B.DATA
 APP = os.path.abspath(os.path.join(HERE, "..", ".."))
 EXE = os.environ.get("LJ_MUSIC_OFFLINE") or os.path.join(APP, "build", "native", "music_analyzer", "offline", "Release", "music_offline.exe")
 ARGS = ["--quiet", "--model", os.path.join(DATA, "models", "v2", "mid.ljnet"),
-        "--beat-model", os.path.join(DATA, "models", "beat_v3b", "beat.ljnet")]
+        "--beat-model", os.environ.get("LJ_BEAT_MODEL") or os.path.join(DATA, "models", "beat_v4", "beat.ljnet")]
 
 
 def run(a, ljslow):

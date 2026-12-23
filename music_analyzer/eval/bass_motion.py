@@ -6,6 +6,11 @@ Causal, one step per 5 ms on 48 kHz mono, given the beat period from the tracker
            right after a kick or snare are ignored, or every four-on-the-floor song would seem to wobble once a beat.
   slide    pitch of the bass from the autocorrelation of the band below 250 Hz; semitones moved over the last half beat.
 
+NOT GOOD ENOUGH ON REAL SONGS (Dec 23 2026): right on synthetic basses, but on real drops the one-per-beat rate is just the
+kick and the bass ducking under it (99 % of house drops), and rates of 1.5 and up are heard in 14 % of dubstep beats against
+7 % of house beats. Real basslines change speed too often for one rate over two beats. Following the raw brightness of the
+bass band (tracks()) directly is the more promising input for visuals.
+
 python bass_motion.py synth                   known wobbles and slides under drums: how often is the answer right
 python bass_motion.py file <wav> <bpm>
 """
