@@ -74,6 +74,9 @@ class Drive(threading.Thread):
         self.lost = 0
 
     def find(self):
+        if os.environ.get("LJ_TRAIN_DATA"):  # a copy of the training data on another disk
+            r = os.environ["LJ_TRAIN_DATA"]
+            return r if os.path.exists(r + "/library_id.txt") else None
         for d in "E" + string.ascii_uppercase.replace("E", ""):
             if os.path.exists(d + ":/" + MARK):
                 return d + ":/LEDJacket_music"
@@ -86,7 +89,7 @@ class Drive(threading.Thread):
         def look():
             try:
                 r = None if os.path.exists(FAKE) else self.find()
-                if r and read_direct(r[:3] + MARK):
+                if r and read_direct(r + "/library_id.txt"):
                     got.append(r)
             except OSError:
                 pass

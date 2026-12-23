@@ -9,6 +9,11 @@ shape as the slow net, so the C++ runtime is shared. Outputs per beat:
   8       inside a build-up
   9..26   beats until the next drop, 18 classes (tension_data.TT_EDGES)
   27..44  beats until the next release, same classes
+With --aux, 14 more (see aux_labels):
+  45..52  which bar of the 8-bar phrase this beat is in
+  53..56  which beat of the bar
+  57      how far through the build-up, 0..1
+  58      the next beat is the gap (near silence) that comes just before a drop
 
 Scores, all causal:
   an    Anhad's held-out drops: is the top peak / a top-3 peak / any peak on his beat, and the
@@ -35,6 +40,8 @@ import tension_data as T
 DATA = T.B.DATA
 N_TT = T.N_TT
 O_DROP, O_REL, O_BUILD, O_TTD, O_TTR, N_OUT = 6, 7, 8, 9, 9 + N_TT, 9 + 2 * N_TT
+N_AUX = 14
+AUX_KEYS = ("phrase", "bar", "bprog", "gap", "m_bprog", "m_gap")
 SRC_P = (("an_", 0.15), ("rv_", 0.25), ("yd_", 0.1), ("ec_", 0.05), ("dj_", 0.35), ("lib", 0.1))
 KEYS = ("section", "drop", "rel", "build", "ttd", "ttr", "m_drop", "m_rel", "m_build", "m_ttd", "m_ttr")
 CLOCK = (16, 32, 64, 128)  # phrase clocks, in beats
@@ -59,12 +66,12 @@ def eval_offset(tid):
 
 
 class TensionNet(nn.Module):
-    def __init__(self, n_in, hidden=128, proj=96, p_drop=0.0):
+    def __init__(self, n_in, hidden=128, proj=96, p_drop=0.0, n_out=N_OUT):
         super().__init__()
         self.do = nn.Dropout(p_drop)
         self.inp = nn.Linear(n_in, proj)
         self.gru = nn.GRU(proj, hidden, batch_first=True)
-        self.out = nn.Linear(hidden, N_OUT)
+        self.out = nn.Linear(hidden, n_out)
 
     def forward(self, x):
         h, _ = self.gru(self.do(torch.relu(self.inp(x))))
@@ -88,6 +95,82 @@ def load(path):
     if t["split"] == "train" and t["src"] != "an_" and int(hashlib.md5(t["id"].encode()).hexdigest(), 16) % 10 == 0:
         t["split"] = "val"
     return t
+
+
+def aux_labels(t, period):
+    """Phrase position and build-up parts, from marks the song already has. `period` is the song's beat (s) on its
+    labelled grid: where the engine ran at another tempo nothing is claimed. Sections of a whole number of 8-bar
+    phrases give both the bar in the phrase and the beat in the bar, sections of whole bars only the latter."""
+    bt, n = t["beat_t"].astype(np.float64), len(t["feat"])
+    t["phrase"], t["bar"] = np.full(n, -100, np.int64), np.full(n, -100, np.int64)
+    t["bprog"], t["m_bprog"] = np.zeros(n, np.float32), np.zeros(n, np.float32)
+    t["gap"], t["m_gap"] = np.zeros(n, np.float32), np.zeros(n, np.float32)
+    if t["src"] not in ("dj_", "rv_") or n < 64 or abs(np.median(np.diff(bt)) / period - 1) > 0.03:
+        return t
+    s = bt[t["rel"] >= 1.0]
+    if not len(s):
+        return t
+    edges = [(bt[0] - 1, s[0], s[0], True, True)]                     # counted back from the first change
+    for a, b in zip(s[:-1], s[1:]):
+        k = (b - a) / period
+        r = round(k)
+        good = abs(k - r) < 0.3
+        edges.append((a, b, a, good and r % 32 == 0, good and r % 4 == 0))
+    edges.append((s[-1], bt[-1] + 1, s[-1], True, True))
+    for a, b, zero, ph, br in edges:
+        i = np.flatnonzero((bt >= a - period / 2) & (bt < b - period / 2))
+        c = np.round((bt[i] - zero) / period).astype(int)
+        if ph:
+            t["phrase"][i] = (c % 32) // 4
+        if br:
+            t["bar"][i] = c % 4
+    lvl = t["feat"][:, 65] * 40.0                                     # level in dB, up to a constant
+    for j in np.flatnonzero(t["drop"] >= 1.0):
+        if j < 24:
+            continue
+        t["m_gap"][j - 17:j] = 1.0
+        ref = np.median(lvl[j - 20:j - 4])
+        k = j - 1
+        while k > j - 9 and lvl[k] < ref - 6.0:
+            t["gap"][k - 1] = 1.0                                     # said one beat before it happens
+            k -= 1
+    if t["src"] == "dj_":
+        b = np.concatenate([[0], (t["section"] == 2).astype(int), [0]])
+        for a, e in zip(np.flatnonzero(np.diff(b) == 1), np.flatnonzero(np.diff(b) == -1)):
+            t["bprog"][a:e] = (np.arange(e - a) + 1) / (e - a)
+            t["m_bprog"][a:e] = 1.0
+    return t
+
+
+def aux_loss(y, b):
+    y = y[..., N_OUT:]
+    ph = Fn.cross_entropy(y[..., :8].reshape(-1, 8), b["phrase"].reshape(-1), ignore_index=-100)
+    br = Fn.cross_entropy(y[..., 8:12].reshape(-1, 4), b["bar"].reshape(-1), ignore_index=-100)
+    pr = ((torch.sigmoid(y[..., 12]) - b["bprog"]) ** 2 * b["m_bprog"]).sum() / b["m_bprog"].sum().clamp(min=1)
+    g = Fn.binary_cross_entropy_with_logits(y[..., 13], b["gap"], pos_weight=torch.tensor(8.0, device=y.device), reduction="none")
+    g = (g * b["m_gap"]).sum() / b["m_gap"].sum().clamp(min=1)
+    return 0.5 * ph + 0.25 * br + 1.0 * pr + 0.25 * g, dict(phrase=ph.item(), bar=br.item(), bprog=pr.item(), gap=g.item())
+
+
+def aux_scores(tracks, ys):
+    """Shares of beats, after the first 64 of a song, with the right bar of the phrase / beat of the bar; mean error of
+    the build-up's progress against always saying a half; gap recall and precision at 0.5."""
+    c = dict(phrase=[], bar=[], prog=[], half=[])
+    tp = fp = fn = 0
+    for t, y in zip(tracks, ys):
+        a = y[:, N_OUT:]
+        late = np.arange(len(a)) >= 64
+        for key, lo, hi in (("phrase", 0, 8), ("bar", 8, 12)):
+            m = late & (t[key] >= 0)
+            c[key].append((a[m, lo:hi].argmax(1) == t[key][m]))
+        m = t["m_bprog"] > 0
+        c["prog"].append(np.abs(sig(a[m, 12]) - t["bprog"][m]))
+        c["half"].append(np.abs(0.5 - t["bprog"][m]))
+        m = t["m_gap"] > 0
+        p, g = a[m, 13] > 0, t["gap"][m] > 0
+        tp, fp, fn = tp + int((p & g).sum()), fp + int((p & ~g).sum()), fn + int((~p & g).sum())
+    out = {k: round(float(np.concatenate(v).mean()), 3) if sum(map(len, v)) else None for k, v in c.items()}
+    return dict(out, gap_recall=round(tp / max(tp + fn, 1), 3), gap_precision=round(tp / max(tp + fp, 1), 3), gaps=tp + fn)
 
 
 def count_down(marks):
@@ -155,6 +238,11 @@ def batch(pools, bs, rng, max_len=1200, p_stretch=0.0):
             out[k][i, :n] = t[k][a:b]
         for k in ("m_drop", "m_rel", "m_build", "m_ttd", "m_ttr"):
             out[k][i, :n] = t[k][a:b] * t["weight"]
+    if "phrase" in items[0][0]:
+        for k in AUX_KEYS:
+            out[k] = np.full((bs, L), -100, np.int64) if k in ("phrase", "bar") else np.zeros((bs, L), np.float32)
+            for i, (t, a, b) in enumerate(items):
+                out[k][i, :b - a] = t[k][a:b]
     return torch.from_numpy(x), {k: torch.from_numpy(v) for k, v in out.items()}
 
 
@@ -325,6 +413,12 @@ def report(net, sets, dev):
         rec["an_eng"] = an_scores(et, ey, thr)
         rec["an_eng_lock"] = lock(et, ey, O_TTD, "drop")
     et, ey = pick("test", "rv_", True)
+    if ys["test"][0].shape[1] > N_OUT:
+        rec["rv_aux"] = aux_scores(rt, ry)
+        rec["rv_eng_aux"] = aux_scores(et, ey)
+        vj = pick("val", "dj_")
+        rec["dj_aux"] = aux_scores(*vj)
+        rec["dj_eng_aux"] = aux_scores(*pick("val", "dj_", True))
     if et:
         rec["rv_eng_drop"] = [round(v, 3) for v in prf(et, ey, O_DROP, O_TTD, "drop", thr)]
         rec["rv_eng_lock"] = lock(et, ey, O_TTD, "drop")
@@ -350,6 +444,8 @@ def main():
     ap.add_argument("--stretch", type=float, default=0.0, help="share of excerpts with a run-up made longer or shorter")
     ap.add_argument("--skip", default="", help="comma list of sources to leave out, e.g. ec_")
     ap.add_argument("--all-an", action="store_true", help="train on every one of Anhad's drops (no held-out score)")
+    ap.add_argument("--aux", action="store_true", help="also learn phrase position and build-up parts")
+    ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--resume", action="store_true", help="carry on from <out>/resume.pt when there is one")
     ap.add_argument("--expect", type=int, default=0, help="number of data files; stop when any is missing or unreadable")
     a = ap.parse_args()
@@ -363,6 +459,10 @@ def main():
     # Where the look-ahead teacher has marked a song (tension_pseudo.py), its marks replace the rule-made ones.
     pl = {t["id"][3:] for t in tracks if t["id"].startswith("pl_")}
     tracks = [t for t in tracks if t["id"] not in pl and t["src"] not in a.skip.split(",")]
+    if a.aux:
+        clean = {t["id"]: float(np.median(np.diff(t["beat_t"]))) for t in tracks if not t["eng"]}
+        for t in tracks:
+            aux_labels(t, clean.get(t["id"], 1e9))
     if a.all_an:
         for t in tracks:
             if t["src"] == "an_":
@@ -374,11 +474,14 @@ def main():
     print({k: len(v) for k, v in sets.items()}, {k: len(v) for k, v in pools.items()}, flush=True)
     dev = "cuda" if torch.cuda.is_available() else "cpu"
     n_in = tracks[0]["feat"].shape[1] + 2 * len(CLOCK)
-    net = TensionNet(n_in, a.hidden, p_drop=a.dropout).to(dev)
+    torch.manual_seed(a.seed)
+    np.random.seed(a.seed)
+    n_out = N_OUT + (N_AUX if a.aux else 0)
+    net = TensionNet(n_in, a.hidden, p_drop=a.dropout, n_out=n_out).to(dev)
     print("params", sum(p.numel() for p in net.parameters()), flush=True)
     opt = torch.optim.AdamW(net.parameters(), lr=a.lr, weight_decay=1e-3)
     sched = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=a.lr, total_steps=a.epochs * a.steps)
-    rng = random.Random(0)
+    rng = random.Random(a.seed)
     best = -1
     start = 0
     rp = os.path.join(a.out, "resume.pt")
@@ -395,7 +498,12 @@ def main():
         for _ in range(a.steps):
             x, b = batch(pools, a.bs, rng, p_stretch=a.stretch)
             b = {k: v.to(dev) for k, v in b.items()}
-            loss, parts = loss_fn(net(x.to(dev)), b)
+            y = net(x.to(dev))
+            loss, parts = loss_fn(y, b)
+            if a.aux:
+                more, p2 = aux_loss(y, b)
+                loss = loss + more
+                parts.update(p2)
             opt.zero_grad()
             loss.backward()
             nn.utils.clip_grad_norm_(net.parameters(), 1.0)
@@ -411,7 +519,7 @@ def main():
             score = rec["val_drop_f"] + rec["val_lock"]
             if score > best:
                 best = score
-                save_atomic(dict(state=net.state_dict(), n_in=n_in, hidden=a.hidden, thr=rec["thr"], thr_rel=rec["thr_rel"], rec=rec),
+                save_atomic(dict(state=net.state_dict(), n_in=n_in, hidden=a.hidden, n_out=n_out, thr=rec["thr"], thr_rel=rec["thr_rel"], rec=rec),
                            os.path.join(a.out, "best.pt"))
             save_atomic(dict(net=net.state_dict(), opt=opt.state_dict(), sched=sched.state_dict(), ep=ep + 1, best=best), rp)
     print("best (chosen on validation):", json.dumps(torch.load(os.path.join(a.out, "best.pt"), weights_only=False)["rec"]))
